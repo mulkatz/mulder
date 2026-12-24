@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import type { MulderConfig } from '../config/types.js';
+import { extractPdfMetadata } from '../pipeline/pdf-metadata.js';
 import { createEmailExtractorService } from './email-extractor.js';
 import type { Logger } from './logger.js';
 import { createOfficeDocumentExtractorService } from './office-document-extractor.js';
@@ -360,9 +361,17 @@ class DevDocumentAiService implements DocumentAiService {
 			};
 		}
 
-		// Return empty result if no fixture exists
-		this.logger.debug({ sourceId }, 'DevDocumentAiService: no fixture found, returning empty');
-		return { document: {}, pageImages: [] };
+		// Without a fixture, return one textless page per PDF page. The extract step rejects
+		// results without pages and fills textless pages from the embedded PDF text.
+		const { pageCount } = await extractPdfMetadata(documentContent);
+		this.logger.debug({ sourceId, pageCount }, 'DevDocumentAiService: no fixture found, returning textless pages');
+		return {
+			document: {
+				text: '',
+				pages: Array.from({ length: pageCount }, () => ({ layout: { confidence: 0.9 }, paragraphs: [] })),
+			},
+			pageImages: [],
+		};
 	}
 }
 
