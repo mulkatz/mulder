@@ -4,6 +4,8 @@ const mocks = vi.hoisted(() => ({
 	enqueueJob: vi.fn(),
 }));
 
+vi.mock('@mulder/pipeline', () => ({ planReprocess: vi.fn() }));
+
 vi.mock('@mulder/core', () => ({
 	budgetMonthStart: () => '2026-05',
 	createMonthlyBudgetReservation: vi.fn(),
