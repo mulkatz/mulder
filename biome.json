@@ -46,6 +46,7 @@
 			"!**/.turbo",
 			"!tmp-*",
 			"!fixtures",
+			"!demo",
 			"!**/.claude",
 			"!**/.local",
 			"!docs/reviews/**/*.json"
