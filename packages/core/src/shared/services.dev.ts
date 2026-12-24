@@ -12,8 +12,8 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { PDFParse } from 'pdf-parse';
 import type { MulderConfig } from '../config/types.js';
-import { extractPdfMetadata } from '../pipeline/pdf-metadata.js';
 import { createEmailExtractorService } from './email-extractor.js';
 import type { Logger } from './logger.js';
 import { createOfficeDocumentExtractorService } from './office-document-extractor.js';
@@ -305,6 +305,27 @@ class DevStorageService implements StorageService {
 // Dev Document AI Service
 // ────────────────────────────────────────────────────────────
 
+/** Builds a minimal Document AI result from the text embedded in a PDF. */
+async function embeddedPdfTextAsDocument(pdf: Buffer): Promise<Record<string, unknown>> {
+	const parser = new PDFParse({ data: new Uint8Array(pdf) });
+	try {
+		const result = await parser.getText({ pageJoiner: '' });
+		let text = '';
+		const pages = result.pages.map((page) => {
+			const startIndex = text.length;
+			text += page.text;
+			const textAnchor = { textSegments: [{ startIndex, endIndex: text.length }] };
+			return {
+				layout: { confidence: 0.9 },
+				paragraphs: page.text.trim() ? [{ layout: { confidence: 0.9, textAnchor } }] : [],
+			};
+		});
+		return { text, pages };
+	} finally {
+		await parser.destroy();
+	}
+}
+
 /**
  * Returns pre-recorded Document AI JSON from `fixtures/extracted/`.
  */
@@ -361,17 +382,10 @@ class DevDocumentAiService implements DocumentAiService {
 			};
 		}
 
-		// Without a fixture, return one textless page per PDF page. The extract step rejects
-		// results without pages and fills textless pages from the embedded PDF text.
-		const { pageCount } = await extractPdfMetadata(documentContent);
-		this.logger.debug({ sourceId, pageCount }, 'DevDocumentAiService: no fixture found, returning textless pages');
-		return {
-			document: {
-				text: '',
-				pages: Array.from({ length: pageCount }, () => ({ layout: { confidence: 0.9 }, paragraphs: [] })),
-			},
-			pageImages: [],
-		};
+		// Without a fixture, return the text embedded in the PDF, one paragraph per page.
+		// Scanned pages stay textless, but the page count is always real.
+		this.logger.debug({ sourceId }, 'DevDocumentAiService: no fixture found, returning embedded PDF text');
+		return { document: await embeddedPdfTextAsDocument(documentContent), pageImages: [] };
 	}
 }
 
