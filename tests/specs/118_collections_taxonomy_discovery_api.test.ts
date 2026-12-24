@@ -478,8 +478,20 @@ describe('Spec 118: collections, taxonomy, and discovery API routes', () => {
 		expect(patternsResponse.status).toBe(200);
 		expect(await readJson(patternsResponse)).toMatchObject({
 			data: {
-				anomalies: [{ region_key: 'global', signal_strength: 'weak' }],
-				hotspots: [{ region_key: 'global', persistence: 'transient' }],
+				anomalies: [
+					{
+						region_key: 'global',
+						signal_strength: 'weak',
+						contributing_entities: [{ id: entity.id, name: entity.name }],
+					},
+				],
+				hotspots: [
+					{
+						region_key: 'global',
+						persistence: 'transient',
+						contributing_entities: [{ id: entity.id, name: entity.name }],
+					},
+				],
 			},
 			meta: { count: 3, limit: 1, offset: 0 },
 			caveats: expect.arrayContaining(['Temporal and spatial patterns can reflect reporting bias or missing data.']),
@@ -491,7 +503,13 @@ describe('Spec 118: collections, taxonomy, and discovery API routes', () => {
 		);
 		expect(correlationsResponse.status).toBe(200);
 		expect(await readJson(correlationsResponse)).toMatchObject({
-			data: [{ external_source_id: 'public-dataset', method: 'spearman' }],
+			data: [
+				{
+					external_source_id: 'public-dataset',
+					method: 'spearman',
+					contributing_entities: [{ id: entity.id, name: entity.name }],
+				},
+			],
 			meta: { count: 2, limit: 1, offset: 0 },
 			caveats: expect.arrayContaining(['Correlation does not establish causation.']),
 		});

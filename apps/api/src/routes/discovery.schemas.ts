@@ -110,6 +110,9 @@ const CategoryRefSchema = z.object({
 	category_id: z.string(),
 });
 
+/** Names of the first contributing entities. Entities the reader may not see are left out. */
+const ContributingEntitiesSchema = z.array(z.object({ id: z.string().uuid(), name: z.string() }));
+
 export const TemporalAnomalySchema = z.object({
 	id: z.string().uuid(),
 	region_key: z.string(),
@@ -127,6 +130,7 @@ export const TemporalAnomalySchema = z.object({
 	peak_date: z.string(),
 	dominant_category_ref: CategoryRefSchema.nullable(),
 	contributing_entity_ids: z.array(z.string().uuid()),
+	contributing_entities: ContributingEntitiesSchema,
 	known_pattern_match: z.string().nullable(),
 	bias_warning: z.string().nullable(),
 	signal_strength: z.enum(['weak']),
@@ -153,6 +157,7 @@ export const SpatiotemporalHotspotSchema = z.object({
 	recurrence_pattern: z.string().nullable(),
 	related_cluster_ids: z.array(z.string().uuid()),
 	contributing_entity_ids: z.array(z.string().uuid()),
+	contributing_entities: ContributingEntitiesSchema,
 	dominant_category_ref: CategoryRefSchema.nullable(),
 	bias_warning: z.string().nullable(),
 	signal_strength: z.enum(['weak']),
@@ -177,6 +182,7 @@ export const ExternalCorrelationSchema = z.object({
 	time_end: z.string(),
 	data_point_count: z.number().int().nonnegative(),
 	contributing_entity_ids: z.array(z.string().uuid()),
+	contributing_entities: ContributingEntitiesSchema,
 	interpretation_caveat: z.string(),
 	signal_strength: z.enum(['weak']),
 	caveats: z.array(z.string()),

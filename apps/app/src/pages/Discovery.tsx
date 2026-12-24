@@ -4,6 +4,7 @@ import { InspectorPanel } from '@/components/InspectorPanel';
 import { PageHeader } from '@/components/PageHeader';
 import { Pagination } from '@/components/Pagination';
 import { QueryNotice } from '@/components/QueryNotice';
+import { EntityLink } from '@/components/ReferenceLinks';
 import { StateNotice } from '@/components/StateNotice';
 import { Tabs } from '@/components/Tabs';
 import {
@@ -24,6 +25,7 @@ interface Lead {
 	subtitle?: string;
 	facts: [label: string, value: ReactNode][];
 	caveats: string[];
+	entities?: { id: string; name: string }[];
 }
 
 function LeadList({
@@ -58,6 +60,18 @@ function LeadList({
 								</div>
 							))}
 						</dl>
+						{lead.entities?.length ? (
+							<div className="mt-3 text-sm">
+								<p className="text-text-subtle">{t('discovery.entities')}</p>
+								<ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+									{lead.entities.map((entity) => (
+										<li key={entity.id}>
+											<EntityLink id={entity.id} name={entity.name} />
+										</li>
+									))}
+								</ul>
+							</div>
+						) : null}
 						{lead.caveats.map((caveat) => (
 							<p className="mt-3 text-xs text-text-muted" key={caveat}>
 								{caveat}
@@ -84,6 +98,7 @@ function Patterns({ offset, onPageChange }: ViewProps) {
 	const leads: Lead[] = [
 		...(query.data?.data.anomalies ?? []).map((item) => ({
 			caveats: [...item.caveats, ...(item.bias_warning ? [item.bias_warning] : [])],
+			entities: item.contributing_entities,
 			facts: [
 				[t('discovery.region'), item.region_key],
 				[t('discovery.observedRate'), item.observed_rate.toFixed(2)],
@@ -97,6 +112,7 @@ function Patterns({ offset, onPageChange }: ViewProps) {
 		})),
 		...(query.data?.data.hotspots ?? []).map((item) => ({
 			caveats: [...item.caveats, ...(item.bias_warning ? [item.bias_warning] : [])],
+			entities: item.contributing_entities,
 			facts: [
 				[t('discovery.region'), item.region_key],
 				[t('discovery.center'), `${item.centroid_lat.toFixed(3)}, ${item.centroid_lng.toFixed(3)}`],
@@ -124,6 +140,7 @@ function Correlations({ offset, onPageChange }: ViewProps) {
 	const query = useExternalCorrelationLeads({ limit: PAGE_SIZE, offset });
 	const leads: Lead[] = (query.data?.data ?? []).map((item) => ({
 		caveats: [item.interpretation_caveat],
+		entities: item.contributing_entities,
 		facts: [
 			[t('discovery.coefficient'), item.coefficient.toFixed(2)],
 			[t('discovery.pValue'), item.p_value.toFixed(3)],

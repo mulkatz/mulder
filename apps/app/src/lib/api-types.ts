@@ -1042,6 +1042,7 @@ export interface TemporalAnomalyRecord extends TemporalPatternRecord {
 	peak_date: string;
 	dominant_category_ref: { taxonomy_id: string | null; category_id: string } | null;
 	contributing_entity_ids: string[];
+	contributing_entities: { id: string; name: string }[];
 	known_pattern_match: string | null;
 	bias_warning: string | null;
 }
@@ -1056,6 +1057,7 @@ export interface SpatiotemporalHotspotRecord extends TemporalPatternRecord {
 	recurrence_pattern: string | null;
 	related_cluster_ids: string[];
 	contributing_entity_ids: string[];
+	contributing_entities: { id: string; name: string }[];
 	dominant_category_ref: { taxonomy_id: string | null; category_id: string } | null;
 	bias_warning: string | null;
 }
@@ -1070,6 +1072,7 @@ export interface ExternalCorrelationRecord extends DiscoverySignalRecord {
 	lag_days: number;
 	data_point_count: number;
 	contributing_entity_ids: string[];
+	contributing_entities: { id: string; name: string }[];
 	interpretation_caveat: string;
 }
 
