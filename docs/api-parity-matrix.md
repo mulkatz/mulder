@@ -93,7 +93,8 @@ This list is based on `apps/api/src/routes/*` and `apps/api/src/app.ts`.
 | Search | `POST` | `/api/search` | HTTP ready. App route still pending product UI activation. |
 | Entities | `GET` | `/api/entities` | HTTP ready for entity list/search. |
 | Entities | `GET` | `/api/entities/:id` | HTTP ready for entity detail. |
-| Entities | `GET` | `/api/entities/:id/edges` | HTTP partial for local graph context. Product Knowledge Map needs aggregate/batched graph routes. |
+| Entities | `GET` | `/api/entities/:id/edges` | HTTP ready for local graph context. |
+| Graph | `GET` | `/api/graph` | HTTP ready. Most connected entities and the links between them, limited to the reader's sensitivity level. |
 | Entities | `POST` | `/api/entities/merge` | HTTP ready for curated merge, subject to future review/admin UX. |
 | Evidence | `GET` | `/api/evidence/summary` | HTTP ready for high-level evidence metrics. |
 | Evidence | `GET` | `/api/evidence/contradictions` | HTTP ready for contradiction lists. |
@@ -152,8 +153,8 @@ This list is based on `apps/api/src/routes/*` and `apps/api/src/app.ts`.
 | Capability | CLI/core status | HTTP status | App status | Gap |
 | --- | --- | --- | --- | --- |
 | Entities | `entity list/show/merge/aliases` CLI and repositories exist. | Entity list/detail/edges/merge and alias routes exist. | List, detail, similar entities, merge and alias editing active at `/entities`. | None for the current CLI scope. |
-| Relationships | Edge repository and graph step exist. | Entity-local edges route exists. | Active per entity. | Need aggregate/batched graph read model for Knowledge Map. |
-| Knowledge Map | Graph step and repositories exist. | No graph aggregate route. | Disabled. | Need scoped graph query/read model with pagination/limits. |
+| Relationships | Edge repository and graph step exist. | Entity-local edges and graph overview routes exist. | Active per entity and at `/map`. | None for the current scope. |
+| Knowledge Map | Graph step and repositories exist. | `GET /api/graph` returns the most connected entities and their links. | Active at `/map`. | Shows up to 100 entities; no search or expansion on the map. |
 | Claim Registry | Knowledge assertions exist. | Claim list/detail/source/story routes are mounted. | Active at `/claims`. | Need offsets/citation anchors later. |
 | Taxonomy | `taxonomy bootstrap/re-bootstrap/show/export/curate/merge` CLI and taxonomy repository exist. | Taxonomy list and YAML export routes are mounted. | List and YAML export active at `/taxonomy`. | Bootstrap/merge/re-bootstrap remain CLI/operator-only until browser curation is designed. |
 | Stories | Story repository exists. | Document-scoped stories exist only. | Partial through reader. | Need global story list/detail routes for registry-style UI. |

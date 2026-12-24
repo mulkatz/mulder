@@ -577,6 +577,47 @@ describe('Spec 74 — Entity API Routes', () => {
 		);
 	});
 
+	it('GET /api/graph ranks connected entities and ignores links to entities the reader may not see', async () => {
+		const load = async (query = '') => {
+			const response = await app.request(`http://localhost/api/graph${query}`, {
+				headers: { Cookie: seedSession('member') },
+			});
+			expect(response.status).toBe(200);
+			return (
+				(await response.json()) as {
+					data: {
+						nodes: Array<{ id: string; connections: number }>;
+						edges: Array<{ source_entity_id: string; target_entity_id: string }>;
+					};
+				}
+			).data;
+		};
+		const { detailEntityId: hub, listLocationId: location, listOtherPersonId: other, mergeSourceId } = fixtures;
+
+		const all = await load();
+		expect(Object.fromEntries(all.nodes.map((node) => [node.id, node.connections]))).toEqual({
+			[hub]: 2,
+			[location]: 2,
+			[other]: 1,
+			[mergeSourceId]: 1,
+		});
+		expect(all.edges).toHaveLength(3);
+
+		const top = await load('?limit=2');
+		expect(top.nodes.map((node) => node.id).sort()).toEqual([hub, location].sort());
+		expect(top.edges).toHaveLength(1);
+
+		db.runSql(
+			`UPDATE entities SET sensitivity_level = 'confidential', sensitivity_metadata = jsonb_set(sensitivity_metadata, '{level}', '"confidential"') WHERE id = ${sqlString(location)};`,
+		);
+		const visible = await load();
+		expect(Object.fromEntries(visible.nodes.map((node) => [node.id, node.connections]))).toEqual({
+			[hub]: 1,
+			[other]: 1,
+		});
+		expect(visible.edges).toHaveLength(1);
+	});
+
 	it('QA-05b: GET /api/entities/:id/edges withholds names above the reader sensitivity ceiling', async () => {
 		if (!pgAvailable) {
 			return;

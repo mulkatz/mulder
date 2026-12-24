@@ -15,6 +15,7 @@ import {
 	Search,
 	Shapes,
 	ShieldCheck,
+	Waypoints,
 	Workflow,
 	X,
 } from 'lucide-react';
@@ -77,6 +78,7 @@ const navGroups: { labelKey: string; items: NavItem[] }[] = [
 		labelKey: 'navigation.knowledgeBase',
 		items: [
 			{ to: '/entities', labelKey: 'navigation.entities', icon: Shapes },
+			{ to: '/map', labelKey: 'navigation.knowledgeMap', icon: Waypoints },
 			{ to: '/taxonomy', labelKey: 'navigation.taxonomy', icon: BookOpen },
 		],
 	},

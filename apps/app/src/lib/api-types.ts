@@ -1226,6 +1226,19 @@ export interface EntityEdgeRecord {
 	attributes: Record<string, unknown>;
 }
 
+export interface GraphOverviewResponse {
+	data: {
+		nodes: { id: string; name: string; type: string; connections: number }[];
+		edges: {
+			id: string;
+			source_entity_id: string;
+			target_entity_id: string;
+			relationship: string;
+			edge_type: 'RELATIONSHIP' | 'POTENTIAL_CONTRADICTION' | 'CONFIRMED_CONTRADICTION';
+		}[];
+	};
+}
+
 export interface EntityEdgesResponse {
 	data: EntityEdgeRecord[];
 }
