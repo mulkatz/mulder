@@ -50,7 +50,8 @@ This list is based on `apps/api/src/routes/*` and `apps/api/src/app.ts`.
 | Auth | `POST` | `/api/auth/invitations` | HTTP partial. Invite creation exists; full member/admin management does not. |
 | Status | `GET` | `/api/status` | HTTP partial. Good pulse, not a full usage/cost/admin read model. |
 | Jobs | `GET` | `/api/jobs` | HTTP ready for processing list. |
-| Jobs | `GET` | `/api/jobs/:id` | HTTP partial. Detail/progress exists; app-shaped artifacts and recovery affordances are still limited. |
+| Jobs | `GET` | `/api/jobs/:id` | HTTP partial. Detail/progress exists; app-shaped artifacts are still limited. |
+| Jobs | `POST` | `/api/jobs/:id/retry` | HTTP ready for jobs that failed for good. Owners and admins only. |
 | Pipeline | `POST` | `/api/pipeline/run` | HTTP ready as a queue command. Owners and admins only. |
 | Pipeline | `POST` | `/api/pipeline/retry` | HTTP ready for retrying a failed step. Owners and admins only. |
 | Pipeline | `GET` | `/api/pipeline/reprocess-plan` | HTTP ready for sources affected by configuration changes, with a cost estimate. Owners and admins only. |
@@ -192,7 +193,7 @@ This list is based on `apps/api/src/routes/*` and `apps/api/src/app.ts`.
 | --- | --- | --- | --- | --- |
 | Processing list/detail | `pipeline status`, jobs repository, worker status exist. | Jobs routes exist. | `/runs` active as Processing. | Detail artifacts/recovery controls remain partial. |
 | Pipeline enqueue/retry | `pipeline run/retry` and queue exist. | Pipeline run/retry routes exist. | Operational actions are limited. | Product actions must stay source/research-framed. |
-| Dead-letter retry | `retry` CLI exists. | No dead-letter-specific HTTP route. | Recovery disabled/partial. | Need admin-safe recovery API. |
+| Dead-letter retry | `retry` CLI exists. | Retry route is mounted. | Active on `/runs` for owners and admins. | Retrying many jobs at once by step stays in the CLI. |
 | Selective reprocess | `reprocess` CLI exists. | Plan and start routes are mounted. | Active on `/runs` for owners and admins. | Forcing a single step for all sources stays in the CLI. |
 | Worker process control | `worker start/status/reap` CLI exists. | No HTTP route. | Not product UI. | Usually operator-only; do not expose without admin design. |
 | Activity feed | Repositories/events exist in pieces, but no product event stream found. | No route. | Disabled. | Need cross-system activity read model. |
@@ -298,7 +299,6 @@ worker job type and browser curation workflow exist.
 
 ### P3: Operations and admin
 
-- Dead-letter/recovery routes.
 - Export jobs.
 - Usage/cost history and estimates.
 - Member/role/policy management.

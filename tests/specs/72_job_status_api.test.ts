@@ -618,4 +618,59 @@ describe('Spec 72 — Job Status API', () => {
 			},
 		});
 	});
+
+	it('operators can retry dead-letter jobs: uploads restart in place, pipeline work gets a new budgeted run', async () => {
+		const sourceId = randomUUID();
+		const runId = randomUUID();
+		seedJobProgressState({
+			runId,
+			sourceId,
+			currentStep: 'embed',
+			sourceStatus: 'failed',
+			updatedAt: '2026-04-14T12:00:03.000Z',
+		});
+		const seed = (type: string, payload: Record<string, unknown>, status: 'dead_letter' | 'completed') => {
+			const id = randomUUID();
+			insertJob({
+				id,
+				type,
+				status,
+				attempts: 3,
+				maxAttempts: 3,
+				workerId: null,
+				createdAt: '2026-04-14T12:00:00.000Z',
+				payload,
+			});
+			return id;
+		};
+		const upload = seed('document_upload_finalize', { sourceId }, 'dead_letter');
+		const pipeline = seed(
+			'pipeline_run',
+			{ sourceId, runId, from: 'enrich', upTo: 'graph', force: true },
+			'dead_letter',
+		);
+		const analyze = seed('analyze', {}, 'dead_letter');
+		const completed = seed('translate', { sourceId }, 'completed');
+		const retry = (id: string, headers: Record<string, string> = authorizedHeaders()) =>
+			app.request(`http://localhost/api/jobs/${id}/retry`, { method: 'POST', headers });
+
+		expect((await retry(upload, { Cookie: seedSession() })).status).toBe(403);
+		expect((await retry(completed)).status).toBe(409);
+		// Archive-wide jobs have their own start button, which asks before it spends money.
+		expect((await retry(analyze)).status).toBe(409);
+
+		const restarted = await retry(upload);
+		expect(restarted.status).toBe(202);
+		expect(await restarted.json()).toMatchObject({ data: { job_id: upload } });
+		expect(db.runSql(`SELECT status, attempts FROM jobs WHERE id = '${upload}';`)).toBe('pending|0');
+
+		const requeued = await retry(pipeline);
+		expect(requeued.status).toBe(202);
+		const { data } = (await requeued.json()) as { data: { job_id: string } };
+		expect(db.runSql(`SELECT payload->>'from', payload->>'upTo', status FROM jobs WHERE id = '${data.job_id}';`)).toBe(
+			'embed|graph|pending',
+		);
+		expect(db.runSql(`SELECT COUNT(*) FROM monthly_budget_reservations WHERE job_id = '${data.job_id}';`)).toBe('1');
+		expect((await retry(pipeline)).status).toBe(409);
+	});
 });

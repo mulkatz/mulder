@@ -74,6 +74,7 @@ export interface ReapJobsResult {
 
 /** Filters applied when recovering dead-letter jobs. */
 export interface DeadLetterRetryFilter {
+	jobId?: string;
 	documentId?: string;
 	step?: PipelineStep;
 }

@@ -6,6 +6,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { CodeBlock } from '@/components/CodeBlock';
 import { IconButton } from '@/components/IconButton';
 import { InspectorPanel, InspectorSection } from '@/components/InspectorPanel';
+import { isRetryableJob, JobRetryButton } from '@/components/JobRetryButton';
 import { PageHeader } from '@/components/PageHeader';
 import { ReprocessPanel } from '@/components/ReprocessPanel';
 import { SearchInput } from '@/components/SearchInput';
@@ -370,6 +371,7 @@ function DocumentProcessingTable({
 	selectedProgress: JobProgress | null | undefined;
 }) {
 	const { t } = useTranslation();
+	const isOperator = useIsOperator();
 	const expandedGroup = groups.find((group) => group.id === expandedDocumentId);
 	const expandedSourceId = expandedGroup?.sourceId;
 	const observabilityQuery = useDocumentObservability(expandedSourceId);
@@ -479,14 +481,9 @@ function DocumentProcessingTable({
 													{t('runs.openSource')}
 												</Link>
 											) : null}
-											<button
-												className="rounded-md border border-border bg-panel px-2.5 py-1 text-xs font-medium text-text-subtle"
-												disabled
-												title={t('runs.retryUnavailableTitle')}
-												type="button"
-											>
-												{t('runs.retry')}
-											</button>
+											{isOperator && isRetryableJob(group.latestJob.job) ? (
+												<JobRetryButton jobId={group.latestJob.job.id} key={group.latestJob.job.id} />
+											) : null}
 										</div>
 									</td>
 								</tr>
