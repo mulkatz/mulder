@@ -9,6 +9,7 @@
  * @see docs/functional-spec.md §4.5, §9.1
  */
 
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import type { MulderConfig } from '../config/types.js';
@@ -768,8 +769,8 @@ class DevLlmService implements LlmService {
 // ────────────────────────────────────────────────────────────
 
 /**
- * Returns pre-recorded embedding vectors from `fixtures/embeddings/`.
- * Falls back to zero vectors if no fixture exists.
+ * Returns deterministic word-count vectors, so texts that share words are similar.
+ * Never returns a zero vector: its cosine distance is NaN, which breaks vector search.
  */
 class DevEmbeddingService implements EmbeddingService {
 	private readonly logger: Logger;
@@ -782,12 +783,23 @@ class DevEmbeddingService implements EmbeddingService {
 	}
 
 	async embed(texts: string[]): Promise<EmbeddingResult[]> {
-		this.logger.debug({ textCount: texts.length }, 'DevEmbeddingService: returning fixture/zero vectors');
+		this.logger.debug({ textCount: texts.length }, 'DevEmbeddingService: returning word-count vectors');
 
 		return texts.map((text) => ({
 			text,
-			vector: new Array<number>(DevEmbeddingService.VECTOR_DIM).fill(0),
+			vector: this.toWordCountVector(text),
 		}));
+	}
+
+	private toWordCountVector(text: string): number[] {
+		const vector = new Array<number>(DevEmbeddingService.VECTOR_DIM).fill(0);
+		// The first slot is a small constant that keeps texts without words comparable.
+		vector[0] = 0.01;
+		for (const word of text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []) {
+			const slot = 1 + (createHash('sha256').update(word).digest().readUInt32BE() % (vector.length - 1));
+			vector[slot] += 1;
+		}
+		return vector;
 	}
 }
 
