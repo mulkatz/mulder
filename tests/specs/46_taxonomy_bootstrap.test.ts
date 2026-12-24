@@ -288,10 +288,14 @@ describe('Spec 46 — Taxonomy Bootstrap (QA Contract)', () => {
 		]);
 
 		// Insert a confirmed taxonomy entry
-		seedTaxonomy([{ canonical_name: 'Confirmed Person', entity_type: 'person', status: 'confirmed', aliases: ['CP'] }]);
+		seedTaxonomy([
+			{ canonical_name: 'Confirmed Person', entity_type: 'person', status: 'confirmed', aliases: ['CP'] },
+			// The dev model answers with exactly this name and one more alias.
+			{ canonical_name: 'Dev Test Entity', entity_type: 'person', status: 'confirmed', aliases: ['DTE'] },
+		]);
 
 		const confirmedBefore = db.runSql(
-			"SELECT canonical_name, aliases FROM taxonomy WHERE status = 'confirmed' AND canonical_name = 'Confirmed Person';",
+			"SELECT canonical_name, aliases FROM taxonomy WHERE status = 'confirmed' ORDER BY canonical_name;",
 		);
 
 		const { exitCode, stdout, stderr } = runCli(['taxonomy', 'bootstrap', '--min-docs', '1']);
@@ -307,7 +311,7 @@ describe('Spec 46 — Taxonomy Bootstrap (QA Contract)', () => {
 
 		// Confirmed entry must still exist and be unchanged
 		const confirmedAfter = db.runSql(
-			"SELECT canonical_name, aliases FROM taxonomy WHERE status = 'confirmed' AND canonical_name = 'Confirmed Person';",
+			"SELECT canonical_name, aliases FROM taxonomy WHERE status = 'confirmed' ORDER BY canonical_name;",
 		);
 		expect(confirmedAfter).toBe(confirmedBefore);
 	});

@@ -241,6 +241,10 @@ export async function bootstrapTaxonomy(options: BootstrapOptions): Promise<Boot
 
 		// Process clusters
 		for (const cluster of clusters) {
+			// The upsert would add aliases to an existing entry, but confirmed entries must stay as curated.
+			if (confirmedNames.has(cluster.canonical.toLowerCase())) {
+				continue;
+			}
 			const entry = await createTaxonomyEntry(pool, {
 				canonicalName: cluster.canonical,
 				entityType,
