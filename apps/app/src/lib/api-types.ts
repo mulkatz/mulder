@@ -78,6 +78,7 @@ export interface StatusResponse {
 
 export interface RuntimeConfigResponse {
 	data: {
+		entity_types: string[];
 		translation: {
 			enabled: boolean;
 			default_target_language: string;
@@ -703,7 +704,9 @@ export type ClassificationProvenance = 'llm_auto' | 'human_reviewed' | 'author_e
 export interface ClaimRecord {
 	id: string;
 	source_id: string;
+	source_name: string | null;
 	story_id: string;
+	story_title: string | null;
 	assertion_type: AssertionType;
 	content: string;
 	confidence_metadata: {
@@ -1115,10 +1118,15 @@ export interface EvidenceSummaryResponse {
 export interface ContradictionRecord {
 	id: string;
 	source_entity_id: string;
+	source_entity_name: string | null;
 	target_entity_id: string;
+	target_entity_name: string | null;
 	relationship: string;
 	edge_type: 'POTENTIAL_CONTRADICTION' | 'CONFIRMED_CONTRADICTION' | 'DISMISSED_CONTRADICTION';
 	story_id: string | null;
+	story_title: string | null;
+	source_id: string | null;
+	source_name: string | null;
 	confidence: number | null;
 	attributes: { attribute?: string; valueA?: string; valueB?: string };
 	analysis: {
@@ -1132,4 +1140,150 @@ export interface ContradictionRecord {
 export interface ContradictionsResponse {
 	data: ContradictionRecord[];
 	meta?: { count: number; limit: number; offset: number; status: 'potential' | 'confirmed' | 'dismissed' | 'all' };
+}
+
+export interface PageMeta {
+	count: number;
+	limit: number;
+	offset: number;
+}
+
+export interface EntityReference {
+	id: string;
+	name: string | null;
+}
+
+export type SearchStrategy = 'hybrid' | 'vector' | 'fulltext' | 'graph';
+
+export interface SearchResultRecord {
+	chunk_id: string;
+	story_id: string;
+	story_title: string | null;
+	source_id: string | null;
+	source_name: string | null;
+	content: string;
+	score: number;
+	rerank_score: number;
+	rank: number;
+	contributions: { strategy: Exclude<SearchStrategy, 'hybrid'>; rank: number; score: number }[];
+	metadata: Record<string, unknown>;
+}
+
+export interface SearchResponse {
+	data: {
+		query: string;
+		strategy: SearchStrategy;
+		top_k: number;
+		results: SearchResultRecord[];
+		confidence: {
+			corpus_size: number;
+			taxonomy_status: 'not_started' | 'bootstrapping' | 'active' | 'mature';
+			corroboration_reliability: 'insufficient' | 'low' | 'moderate' | 'high';
+			graph_density: number;
+			degraded: boolean;
+			message: string | null;
+		};
+	};
+}
+
+export interface EntityListResponse {
+	data: EntityRecord[];
+	meta: PageMeta;
+}
+
+export interface EntityDetailResponse {
+	data: {
+		entity: EntityRecord;
+		aliases: { id: string; entity_id: string; alias: string; source: string | null }[];
+		stories: {
+			id: string;
+			source_id: string;
+			title: string;
+			status: string;
+			confidence: number | null;
+			mention_count: number;
+		}[];
+		merged_entities: EntityRecord[];
+	};
+}
+
+export interface EntityEdgeRecord {
+	id: string;
+	source_entity_id: string;
+	source_entity_name: string | null;
+	target_entity_id: string;
+	target_entity_name: string | null;
+	relationship: string;
+	edge_type:
+		| 'RELATIONSHIP'
+		| 'DUPLICATE_OF'
+		| 'POTENTIAL_CONTRADICTION'
+		| 'CONFIRMED_CONTRADICTION'
+		| 'DISMISSED_CONTRADICTION';
+	confidence: number | null;
+	story_id: string | null;
+	attributes: Record<string, unknown>;
+}
+
+export interface EntityEdgesResponse {
+	data: EntityEdgeRecord[];
+}
+
+export interface EntityMergeResponse {
+	data: {
+		target: { id: string };
+		merged: { id: string; canonical_id: string };
+		edges_reassigned: number;
+		stories_reassigned: number;
+		aliases_copied: number;
+	};
+}
+
+export interface SourceReliabilityRecord {
+	id: string;
+	filename: string;
+	status: string;
+	reliability_score: number | null;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface SourceReliabilityResponse {
+	data: SourceReliabilityRecord[];
+	meta: PageMeta & { scored_only: boolean };
+}
+
+export interface EvidenceChainsResponse {
+	data: {
+		thesis: string;
+		chains: {
+			id: string;
+			path: string[];
+			entities: EntityReference[];
+			strength: number;
+			supports: boolean;
+			computed_at: string;
+		}[];
+	}[];
+	meta: { thesis_count: number; record_count: number };
+}
+
+export type EvidenceClusterType = 'temporal' | 'spatial' | 'spatio-temporal';
+
+export interface EvidenceClusterRecord {
+	id: string;
+	cluster_type: EvidenceClusterType;
+	center_lat: number | null;
+	center_lng: number | null;
+	time_start: string | null;
+	time_end: string | null;
+	event_count: number;
+	event_ids: string[];
+	events: EntityReference[];
+	computed_at: string;
+}
+
+export interface EvidenceClustersResponse {
+	data: EvidenceClusterRecord[];
+	meta: { count: number; cluster_type?: EvidenceClusterType };
 }
