@@ -45,6 +45,12 @@ export const EntityAliasSchema = z.object({
 	source: z.string().nullable(),
 });
 
+export const CreateEntityAliasRequestSchema = z.object({ alias: z.string().trim().min(1).max(500) }).strict();
+
+export const EntityAliasDetailResponseSchema = z.object({ data: EntityAliasSchema });
+
+export type EntityAliasDetailResponse = z.infer<typeof EntityAliasDetailResponseSchema>;
+
 export const EntityStorySchema = z.object({
 	id: z.string().uuid(),
 	source_id: z.string().uuid(),

@@ -63,3 +63,23 @@ export function useMergeEntity(targetId: string) {
 		onSuccess: () => queryClient.invalidateQueries(),
 	});
 }
+
+function useAliasMutation<TInput>(entityId: string, mutationFn: (input: TInput) => Promise<unknown>) {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn,
+		onSuccess: () => queryClient.invalidateQueries({ queryKey: ['entities', 'detail', entityId] }),
+	});
+}
+
+export function useAddEntityAlias(entityId: string) {
+	return useAliasMutation(entityId, (alias: string) =>
+		apiFetch(`/api/entities/${entityId}/aliases`, { body: JSON.stringify({ alias }), method: 'POST' }),
+	);
+}
+
+export function useRemoveEntityAlias(entityId: string) {
+	return useAliasMutation(entityId, (aliasId: string) =>
+		apiFetch(`/api/entities/${entityId}/aliases/${aliasId}`, { method: 'DELETE' }),
+	);
+}
