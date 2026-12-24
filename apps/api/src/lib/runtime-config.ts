@@ -9,6 +9,7 @@ export function getRuntimeConfig(): RuntimeConfigResponse {
 	const config = loadConfig(resolveConfigPath());
 	return {
 		data: {
+			entity_types: config.ontology.entity_types.map((entityType) => entityType.name),
 			translation: {
 				enabled: config.translation.enabled,
 				default_target_language: config.translation.default_target_language,
