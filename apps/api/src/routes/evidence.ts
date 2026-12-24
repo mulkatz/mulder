@@ -6,7 +6,9 @@ import {
 	listSourceReliability,
 	listSpatioTemporalClusters,
 } from '../lib/evidence.js';
+import { requestEvidenceAnalysis } from '../lib/evidence-analysis.js';
 import {
+	EvidenceAnalysisAcceptedResponseSchema,
 	EvidenceChainsQuerySchema,
 	EvidenceChainsResponseSchema,
 	EvidenceClustersQuerySchema,
@@ -63,6 +65,27 @@ function assertCanReadEvidence(authPrincipal: Parameters<typeof assertOperatorPr
 }
 
 export function registerEvidenceRoutes(app: ApiApp): void {
+	registerOpenApiRoute(
+		app,
+		{
+			method: 'post',
+			path: '/api/evidence/analyze',
+			operationId: 'requestEvidenceAnalysis',
+			tags: ['Evidence'],
+			security: AUTH_SECURITY,
+			responses: {
+				202: jsonResponse(EvidenceAnalysisAcceptedResponseSchema, 'Analysis queued or already in flight'),
+				...COMMON_ERROR_RESPONSES,
+			},
+		},
+		async (c) => {
+			assertOperatorPrincipal(c.get('authPrincipal'), 'evidence analysis');
+			const response = await requestEvidenceAnalysis();
+			EvidenceAnalysisAcceptedResponseSchema.parse(response);
+			return c.json(response, 202);
+		},
+	);
+
 	registerOpenApiRoute(
 		app,
 		{

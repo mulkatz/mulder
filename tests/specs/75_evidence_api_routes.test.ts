@@ -1,6 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { resolve } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import * as db from '../lib/db.js';
@@ -780,5 +782,38 @@ describe('Spec 75 — Evidence API Routes', () => {
 				record_count: 0,
 			},
 		});
+	});
+
+	it('QA-08: POST /api/evidence/analyze queues one run at a time for operators only', async () => {
+		if (!pgAvailable) {
+			return;
+		}
+
+		const post = (headers: Record<string, string>) =>
+			app.request('http://localhost/api/evidence/analyze', { method: 'POST', headers });
+
+		const disabled = await post(authorizedHeaders('203.0.113.16'));
+		expect(disabled.status).toBe(409);
+
+		const directory = mkdtempSync(join(tmpdir(), 'mulder-analyze-'));
+		const configPath = join(directory, 'config.yaml');
+		writeFileSync(
+			configPath,
+			readFileSync(EXAMPLE_CONFIG, 'utf-8').replace(/^(analysis:\n\s+enabled:) false/m, '$1 true'),
+		);
+		process.env.MULDER_CONFIG = configPath;
+		try {
+			const member = await post({ Cookie: seedSession('member'), 'X-Forwarded-For': '203.0.113.17' });
+			expect(member.status).toBe(403);
+
+			const first = await post(authorizedHeaders('203.0.113.16'));
+			const second = await post(authorizedHeaders('203.0.113.16'));
+			expect(first.status).toBe(202);
+			expect(await second.json()).toEqual(await first.json());
+			expect(db.runSql("SELECT type, max_attempts FROM jobs WHERE type = 'analyze';")).toBe('analyze|1');
+		} finally {
+			process.env.MULDER_CONFIG = EXAMPLE_CONFIG;
+			rmSync(directory, { force: true, recursive: true });
+		}
 	});
 });

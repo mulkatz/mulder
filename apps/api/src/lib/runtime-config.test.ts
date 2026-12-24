@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@mulder/core', () => ({
 	loadConfig: vi.fn(() => ({
+		analysis: { enabled: true, evidence_theses: ['internal thesis'] },
 		ontology: { entity_types: [{ name: 'person', description: 'internal prompt text', attributes: [] }] },
 		translation: {
 			default_target_language: 'de',
@@ -17,6 +18,7 @@ describe('runtime config facade', () => {
 
 		expect(getRuntimeConfig()).toEqual({
 			data: {
+				analysis_enabled: true,
 				entity_types: ['person'],
 				translation: {
 					default_target_language: 'de',

@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const RuntimeConfigResponseSchema = z.object({
 	data: z.object({
+		analysis_enabled: z.boolean(),
 		entity_types: z.array(z.string().min(1)),
 		translation: z.object({
 			enabled: z.boolean(),
