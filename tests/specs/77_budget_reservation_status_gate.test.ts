@@ -371,9 +371,14 @@ describe('Spec 77 — Budget reservation status gate', () => {
 				pool,
 				logger: coreModule.createLogger(),
 				dispatch: async (job) => {
-					if (job.type !== 'extract') {
-						throw new Error('Expected extract step job');
-					}
+					expect(job.type).toBe('pipeline_run');
+					await coreModule.upsertPipelineRunSource(pool, {
+						runId: acceptedBody.data.run_id,
+						sourceId,
+						currentStep: 'extract',
+						status: 'failed',
+						errorMessage: 'simulated failure',
+					});
 					throw new Error('simulated failure');
 				},
 			},
@@ -430,7 +435,15 @@ describe('Spec 77 — Budget reservation status gate', () => {
 				native_text_threshold: 0.9,
 				confidence_threshold: 0.85,
 				max_vision_pages: 20,
-				segmentation: { model: 'gemini-2.5-flash' },
+				document_ai_max_pages_per_request: 30,
+				segmentation: {
+					model: 'gemini-2.5-flash',
+					window_pages: 8,
+					window_overlap_pages: 1,
+					max_media_pages_per_window: 8,
+					send_page_images_for_native: false,
+					send_page_images_for_document_ai: true,
+				},
 			},
 		});
 
@@ -607,7 +620,15 @@ describe('Spec 77 — Budget reservation status gate', () => {
 				native_text_threshold: 0.9,
 				confidence_threshold: 0.85,
 				max_vision_pages: 20,
-				segmentation: { model: 'gemini-2.5-flash' },
+				document_ai_max_pages_per_request: 30,
+				segmentation: {
+					model: 'gemini-2.5-flash',
+					window_pages: 8,
+					window_overlap_pages: 1,
+					max_media_pages_per_window: 8,
+					send_page_images_for_native: false,
+					send_page_images_for_document_ai: true,
+				},
 			},
 		});
 
