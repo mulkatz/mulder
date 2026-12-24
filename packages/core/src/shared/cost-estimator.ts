@@ -36,7 +36,8 @@ export interface CostEstimate {
 	warnings: string[];
 }
 
-const PRICE_PER_SCANNED_PAGE_USD = 0.0015;
+/** Document AI Layout Parser list price: 10 USD per 1,000 pages. */
+const PRICE_PER_SCANNED_PAGE_USD = 0.01;
 const PRICE_PER_SEGMENT_PAGE_USD = 0.00055;
 const PRICE_PER_ENRICH_PAGE_USD = 0.00021;
 const PRICE_PER_GROUND_PAGE_USD = 0.00014;
