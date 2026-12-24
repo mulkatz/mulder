@@ -622,6 +622,15 @@ export {
 	upsertSourceStep,
 	upsertTaxonomyMapping,
 } from './database/index.js';
+// ── Exports ──────────────────────────────────────────────────
+export type {
+	EvidenceExportFormat,
+	EvidenceExportResult,
+	ExportResult,
+	GraphExportFormat,
+	StoryExportFormat,
+} from './export/index.js';
+export { exportEvidence, exportGraph, exportStories } from './export/index.js';
 // ── LLM cache ────────────────────────────────────────────────
 export type { CacheEntry, CacheStats, LlmCache } from './llm-cache.js';
 export { createLlmCache, DEFAULT_CACHE_DB_PATH } from './llm-cache.js';

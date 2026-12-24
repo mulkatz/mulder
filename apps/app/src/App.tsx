@@ -30,6 +30,7 @@ const EntityDetailPage = lazy(() =>
 const EvidenceChainsPage = lazy(() =>
 	import('@/pages/EvidenceChains').then((module) => ({ default: module.EvidenceChainsPage })),
 );
+const ExportsPage = lazy(() => import('@/pages/Exports').then((module) => ({ default: module.ExportsPage })));
 const LoginPage = lazy(() => import('@/pages/Login').then((module) => ({ default: module.LoginPage })));
 const MembersAccessPage = lazy(() =>
 	import('@/pages/MembersAccess').then((module) => ({ default: module.MembersAccessPage })),
@@ -158,6 +159,7 @@ function AppRoutes() {
 						<Route path="/collections" element={withPageTransition(<CollectionsPage />, location.pathname)} />
 						<Route path="/discovery" element={withPageTransition(<DiscoveryPage />, location.pathname)} />
 						<Route path="/taxonomy" element={withPageTransition(<TaxonomyPage />, location.pathname)} />
+						<Route path="/exports" element={withPageTransition(<ExportsPage />, location.pathname)} />
 						<Route path="/admin/members" element={withPageTransition(<MembersAccessPage />, location.pathname)} />
 						<Route path="/sources" element={withPageTransition(<SourcesPage />, location.pathname)} />
 						<Route path="/sources/add" element={withPageTransition(<AddSourcesPage />, location.pathname)} />

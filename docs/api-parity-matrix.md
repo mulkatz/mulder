@@ -91,6 +91,7 @@ This list is based on `apps/api/src/routes/*` and `apps/api/src/app.ts`.
 | Discovery | `GET` | `/api/discovery/classification-mappings` | HTTP ready for caveated taxonomy/classification mapping leads. |
 | Discovery | `GET` | `/api/discovery/external-correlations` | HTTP ready for caveated external-correlation research leads. |
 | Search | `POST` | `/api/search` | HTTP ready. App route still pending product UI activation. |
+| Exports | `GET` | `/api/exports/{graph,stories,evidence}` | HTTP ready. Owners and admins only, limited to the caller's sensitivity level. |
 | Entities | `GET` | `/api/entities` | HTTP ready for entity list/search. |
 | Entities | `GET` | `/api/entities/:id` | HTTP ready for entity detail. |
 | Entities | `GET` | `/api/entities/:id/edges` | HTTP partial for local graph context. Product Knowledge Map needs aggregate/batched graph routes. |
@@ -195,7 +196,7 @@ This list is based on `apps/api/src/routes/*` and `apps/api/src/app.ts`.
 | Worker process control | `worker start/status/reap` CLI exists. | No HTTP route. | Not product UI. | Usually operator-only; do not expose without admin design. |
 | Activity feed | Repositories/events exist in pieces, but no product event stream found. | No route. | Disabled. | Need cross-system activity read model. |
 | Usage/cost | Budget reservation/cost pieces exist. | `GET /api/status` exposes pulse only. | Partial. | Need usage/cost history, estimates, and billing-safe read model. |
-| Exports | `export graph/stories/evidence` CLI exists. | No export route. | Disabled. | Need async export jobs and permissions if productized. |
+| Exports | `export graph/stories/evidence` CLI exists. | `GET /api/exports/{graph,stories,evidence}` are mounted. | Active at `/exports` for owners and admins. | Exports run synchronously. The formats, PII handling and audit table of §A15 (M13-P3) are open. |
 | Config | `config validate/show/schema` CLI exists. | No route. | Admin disabled. | Usually operator-only; maybe future read-only admin config. |
 | Database | `db migrate/status/gc` CLI exists. | No route. | Not product UI. | Keep operator-only. |
 | Fixtures/eval/cache | CLI/dev commands exist. | No routes. | Not product UI. | Keep dev/operator-only. |
