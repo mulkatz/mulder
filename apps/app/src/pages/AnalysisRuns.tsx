@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import { AlertCircle, ChevronDown, ChevronRight, Clock, Download, Filter, PlayCircle, Trash2 } from 'lucide-react';
+import { AlertCircle, ChevronDown, ChevronRight, Clock, Filter, RefreshCw, Trash2 } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -7,11 +7,13 @@ import { CodeBlock } from '@/components/CodeBlock';
 import { IconButton } from '@/components/IconButton';
 import { InspectorPanel, InspectorSection } from '@/components/InspectorPanel';
 import { PageHeader } from '@/components/PageHeader';
+import { ReprocessPanel } from '@/components/ReprocessPanel';
 import { SearchInput } from '@/components/SearchInput';
 import { StateNotice } from '@/components/StateNotice';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Tabs } from '@/components/Tabs';
 import { SelectControl, Toolbar } from '@/components/Toolbar';
+import { useIsOperator } from '@/features/auth/roles';
 import { useDeleteDocument } from '@/features/documents/useDocumentActions';
 import { useDocumentObservability } from '@/features/documents/useDocumentObservability';
 import { useJob } from '@/features/jobs/useJob';
@@ -176,6 +178,7 @@ function DocumentStepsPanel({
 		progressSource,
 	});
 	const translationSteps = buildDocumentTranslationSteps(group);
+	const isOperator = useIsOperator();
 	const runPipeline = useRunPipeline(group.sourceId);
 	const deleteDocument = useDeleteDocument(group.sourceId);
 	const currentStep = currentStepForDocument(group, {
@@ -274,63 +277,67 @@ function DocumentStepsPanel({
 						{t('runs.openSource')}
 					</Link>
 				) : null}
-				{canContinueAnalyze ? (
-					<button
-						className="w-full rounded-md border border-accent bg-accent px-3 py-2 text-left text-sm font-medium text-text-inverse transition-colors hover:bg-accent-hover disabled:opacity-60"
-						disabled={actionPending}
-						onClick={continueAnalyze}
-						type="button"
-					>
-						{t('runs.continueAnalyze')}
-					</button>
-				) : null}
-				{failedStep && failedStep.name !== 'upload' && failedStep.name !== 'analyze' ? (
-					<button
-						className="w-full rounded-md border border-border bg-panel px-3 py-2 text-left text-sm font-medium text-text transition-colors hover:bg-field disabled:text-text-faint"
-						disabled={actionPending}
-						onClick={restartFailedStep}
-						type="button"
-					>
-						{t('runs.restartFailedStep')}
-					</button>
-				) : null}
-				<div className="rounded-md border border-border bg-panel p-2">
-					<label className="block text-xs font-medium text-text-subtle" htmlFor={`restart-${group.id}`}>
-						{t('runs.restartFromStep')}
-					</label>
-					<div className="mt-2 flex gap-2">
-						<select
-							className="field min-w-0 flex-1 px-2 py-1 text-sm"
-							disabled={!canRestart || actionPending}
-							id={`restart-${group.id}`}
-							onChange={(event) => setRestartStep(event.target.value as PipelineRestartStep)}
-							value={restartStep}
-						>
-							{restartOptions.map((step) => (
-								<option key={step} value={step}>
-									{formatDocumentProcessingStep(step, t)}
-								</option>
-							))}
-						</select>
+				{isOperator ? (
+					<>
+						{canContinueAnalyze ? (
+							<button
+								className="w-full rounded-md border border-accent bg-accent px-3 py-2 text-left text-sm font-medium text-text-inverse transition-colors hover:bg-accent-hover disabled:opacity-60"
+								disabled={actionPending}
+								onClick={continueAnalyze}
+								type="button"
+							>
+								{t('runs.continueAnalyze')}
+							</button>
+						) : null}
+						{failedStep && failedStep.name !== 'upload' && failedStep.name !== 'analyze' ? (
+							<button
+								className="w-full rounded-md border border-border bg-panel px-3 py-2 text-left text-sm font-medium text-text transition-colors hover:bg-field disabled:text-text-faint"
+								disabled={actionPending}
+								onClick={restartFailedStep}
+								type="button"
+							>
+								{t('runs.restartFailedStep')}
+							</button>
+						) : null}
+						<div className="rounded-md border border-border bg-panel p-2">
+							<label className="block text-xs font-medium text-text-subtle" htmlFor={`restart-${group.id}`}>
+								{t('runs.restartFromStep')}
+							</label>
+							<div className="mt-2 flex gap-2">
+								<select
+									className="field min-w-0 flex-1 px-2 py-1 text-sm"
+									disabled={!canRestart || actionPending}
+									id={`restart-${group.id}`}
+									onChange={(event) => setRestartStep(event.target.value as PipelineRestartStep)}
+									value={restartStep}
+								>
+									{restartOptions.map((step) => (
+										<option key={step} value={step}>
+											{formatDocumentProcessingStep(step, t)}
+										</option>
+									))}
+								</select>
+								<button
+									className="rounded-md border border-border px-2 text-sm font-medium text-text transition-colors hover:bg-field disabled:text-text-faint"
+									disabled={!canRestart || actionPending}
+									onClick={restartSelectedStep}
+									type="button"
+								>
+									{t('runs.restart')}
+								</button>
+							</div>
+						</div>
 						<button
-							className="rounded-md border border-border px-2 text-sm font-medium text-text transition-colors hover:bg-field disabled:text-text-faint"
-							disabled={!canRestart || actionPending}
-							onClick={restartSelectedStep}
+							className="flex w-full items-center gap-2 rounded-md border border-danger/30 bg-panel px-3 py-2 text-left text-sm font-medium text-danger transition-colors hover:bg-danger-soft disabled:opacity-60"
+							disabled={!group.sourceId || actionPending}
+							onClick={deleteSource}
 							type="button"
 						>
-							{t('runs.restart')}
+							<Trash2 className="size-4" />
+							{t('runs.deleteSource')}
 						</button>
-					</div>
-				</div>
-				<button
-					className="flex w-full items-center gap-2 rounded-md border border-danger/30 bg-panel px-3 py-2 text-left text-sm font-medium text-danger transition-colors hover:bg-danger-soft disabled:opacity-60"
-					disabled={!group.sourceId || actionPending}
-					onClick={deleteSource}
-					type="button"
-				>
-					<Trash2 className="size-4" />
-					{t('runs.deleteSource')}
-				</button>
+					</>
+				) : null}
 				{runPipeline.error || deleteDocument.error ? (
 					<p className="text-xs text-danger">
 						{getErrorMessage(runPipeline.error ?? deleteDocument.error, t('common.apiRequestFailed'))}
@@ -525,6 +532,8 @@ function DocumentProcessingTable({
 
 export function AnalysisRunsPage() {
 	const { t, i18n } = useTranslation();
+	const isOperator = useIsOperator();
+	const [showReprocess, setShowReprocess] = useState(false);
 	const [searchParams] = useSearchParams();
 	const [status, setStatus] = useState<RunStatus | 'all'>('all');
 	const [query, setQuery] = useState('');
@@ -636,31 +645,22 @@ export function AnalysisRunsPage() {
 		<>
 			<PageHeader
 				actions={
-					<>
+					isOperator ? (
 						<button
 							className="inline-flex h-9 items-center gap-2 rounded-md border border-border bg-panel px-3 text-sm text-text transition-colors hover:bg-field"
-							disabled
-							title={t('runs.exportTitle')}
+							onClick={() => setShowReprocess(true)}
 							type="button"
 						>
-							<Download className="size-4" />
-							{t('runs.export')}
+							<RefreshCw className="size-4" />
+							{t('reprocess.open')}
 						</button>
-						<button
-							className="inline-flex h-9 items-center gap-2 rounded-md bg-field px-3 text-sm font-medium text-text-subtle"
-							disabled
-							title={t('runs.newRunTitle')}
-							type="button"
-						>
-							<PlayCircle className="size-4" />
-							{t('runs.processSources')}
-						</button>
-					</>
+					) : null
 				}
 				description={t('runs.description')}
 				eyebrow={t('runs.eyebrow')}
 				title={t('runs.title')}
 			/>
+			{showReprocess ? <ReprocessPanel onClose={() => setShowReprocess(false)} /> : null}
 
 			<div className="grid gap-4 p-4 sm:p-6 xl:grid-cols-[minmax(0,1fr)_340px]">
 				<section className="panel min-w-0 overflow-hidden">

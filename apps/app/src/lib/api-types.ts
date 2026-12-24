@@ -115,6 +115,18 @@ export interface JobListResponse {
 	meta: { count: number; limit: number };
 }
 
+export interface ReprocessPlanResponse {
+	data: {
+		sources: Array<{ source_id: string; filename: string; from: string; estimated_usd: number }>;
+		in_progress: number;
+		estimated_usd: number;
+	};
+}
+
+export interface ReprocessResponse {
+	data: { queued: number; not_queued: number; budget_exceeded: boolean };
+}
+
 export interface JobProgress {
 	run_id: string;
 	run_status: 'running' | 'completed' | 'partial' | 'failed';

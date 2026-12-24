@@ -51,8 +51,10 @@ This list is based on `apps/api/src/routes/*` and `apps/api/src/app.ts`.
 | Status | `GET` | `/api/status` | HTTP partial. Good pulse, not a full usage/cost/admin read model. |
 | Jobs | `GET` | `/api/jobs` | HTTP ready for processing list. |
 | Jobs | `GET` | `/api/jobs/:id` | HTTP partial. Detail/progress exists; app-shaped artifacts and recovery affordances are still limited. |
-| Pipeline | `POST` | `/api/pipeline/run` | HTTP ready as a queue command, but product use is gated by ingest/provenance UX. |
-| Pipeline | `POST` | `/api/pipeline/retry` | HTTP partial. Retry exists; broader recovery/reprocess surface is missing. |
+| Pipeline | `POST` | `/api/pipeline/run` | HTTP ready as a queue command. Owners and admins only. |
+| Pipeline | `POST` | `/api/pipeline/retry` | HTTP ready for retrying a failed step. Owners and admins only. |
+| Pipeline | `GET` | `/api/pipeline/reprocess-plan` | HTTP ready for sources affected by configuration changes, with a cost estimate. Owners and admins only. |
+| Pipeline | `POST` | `/api/pipeline/reprocess` | HTTP ready. Queues one budgeted run per affected source. Owners and admins only. |
 | Uploads | `POST` | `/api/uploads/documents/initiate` | HTTP partial. Transport exists; product Add Sources UX is still gated. |
 | Uploads | `PUT` | `/api/uploads/documents/dev-upload` | Dev/local transport, not a production product primitive. |
 | Uploads | `POST` | `/api/uploads/documents/complete` | HTTP partial. Completes upload, enqueues work, and links to the safe upload-finalization status facade. |
@@ -191,7 +193,7 @@ This list is based on `apps/api/src/routes/*` and `apps/api/src/app.ts`.
 | Processing list/detail | `pipeline status`, jobs repository, worker status exist. | Jobs routes exist. | `/runs` active as Processing. | Detail artifacts/recovery controls remain partial. |
 | Pipeline enqueue/retry | `pipeline run/retry` and queue exist. | Pipeline run/retry routes exist. | Operational actions are limited. | Product actions must stay source/research-framed. |
 | Dead-letter retry | `retry` CLI exists. | No dead-letter-specific HTTP route. | Recovery disabled/partial. | Need admin-safe recovery API. |
-| Selective reprocess | `reprocess` CLI exists. | No HTTP route. | Disabled. | Need route if product users can rerun affected sources. |
+| Selective reprocess | `reprocess` CLI exists. | Plan and start routes are mounted. | Active on `/runs` for owners and admins. | Forcing a single step for all sources stays in the CLI. |
 | Worker process control | `worker start/status/reap` CLI exists. | No HTTP route. | Not product UI. | Usually operator-only; do not expose without admin design. |
 | Activity feed | Repositories/events exist in pieces, but no product event stream found. | No route. | Disabled. | Need cross-system activity read model. |
 | Usage/cost | Budget reservation/cost pieces exist. | `GET /api/status` exposes pulse only. | Partial. | Need usage/cost history, estimates, and billing-safe read model. |
@@ -297,7 +299,6 @@ worker job type and browser curation workflow exist.
 ### P3: Operations and admin
 
 - Dead-letter/recovery routes.
-- Reprocess routes.
 - Export jobs.
 - Usage/cost history and estimates.
 - Member/role/policy management.

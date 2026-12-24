@@ -54,6 +54,31 @@ export const PipelineAcceptedJobSchema = z.object({
 	}),
 });
 
+export const ReprocessPlanResponseSchema = z.object({
+	data: z.object({
+		sources: z.array(
+			z.object({
+				source_id: z.string().uuid(),
+				filename: z.string(),
+				from: PipelineStepSchema,
+				estimated_usd: z.number().nonnegative(),
+			}),
+		),
+		in_progress: z.number().int().nonnegative(),
+		estimated_usd: z.number().nonnegative(),
+	}),
+});
+
+export const ReprocessResponseSchema = z.object({
+	data: z.object({
+		queued: z.number().int().nonnegative(),
+		not_queued: z.number().int().nonnegative(),
+		budget_exceeded: z.boolean(),
+	}),
+});
+
+export type ReprocessPlanResponse = z.infer<typeof ReprocessPlanResponseSchema>;
+export type ReprocessResponse = z.infer<typeof ReprocessResponseSchema>;
 export type PipelineRunRequest = z.infer<typeof PipelineRunRequestSchema>;
 export type PipelineRetryRequest = z.infer<typeof PipelineRetryRequestSchema>;
 export type PipelineAcceptedJob = z.infer<typeof PipelineAcceptedJobSchema>;

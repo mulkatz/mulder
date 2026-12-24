@@ -8,6 +8,7 @@ import {
 	findLatestMonthlyBudgetReservationForSource,
 	findLatestPipelineRunSourceForSource,
 	findSourceById,
+	findSourcesWithSteps,
 	getWorkerPool,
 	isBudgetablePipelineStep,
 	loadConfig,
@@ -21,8 +22,14 @@ import {
 	upsertPipelineRunSource,
 	upsertSourceStep,
 } from '@mulder/core';
+import { planReprocess } from '@mulder/pipeline';
 import type { Pool, PoolClient } from 'pg';
-import type { PipelineRetryRequest, PipelineRunRequest } from '../routes/pipeline.schemas.js';
+import type {
+	PipelineRetryRequest,
+	PipelineRunRequest,
+	ReprocessPlanResponse,
+	ReprocessResponse,
+} from '../routes/pipeline.schemas.js';
 import { PIPELINE_STEP_VALUES } from '../routes/pipeline.schemas.js';
 
 type Queryable = Pool | PoolClient;
@@ -406,6 +413,84 @@ export async function createPipelineRetryJob(input: PipelineRetryRequest): Promi
 
 		return { run, job };
 	});
+}
+
+/** Plans one forced run per source whose results no longer match the configuration. */
+export async function getReprocessPlan(): Promise<ReprocessPlanResponse> {
+	const { config, pool } = resolveContext();
+	const [plan, sourcesWithSteps, inFlight] = await Promise.all([
+		planReprocess({ dryRun: true }, config, pool),
+		findSourcesWithSteps(pool),
+		pool.query<{ source_id: string }>(
+			`
+				SELECT DISTINCT COALESCE(payload->>'sourceId', payload->>'source_id') AS source_id
+				FROM jobs
+				WHERE type = ANY($1::text[]) AND status IN ('pending', 'running')
+			`,
+			[['pipeline_run', ...PIPELINE_STEP_VALUES]],
+		),
+	]);
+	const sourcesById = new Map(sourcesWithSteps.map(({ source }) => [source.id, source]));
+	const inFlightIds = new Set(inFlight.rows.map((row) => row.source_id));
+	const sources: ReprocessPlanResponse['data']['sources'] = [];
+	let inProgress = 0;
+
+	for (const planned of plan.sources) {
+		const source = sourcesById.get(planned.sourceId);
+		const from = planned.steps[0]?.stepName;
+		if (!source || !from) continue;
+		if (inFlightIds.has(source.id)) {
+			inProgress++;
+			continue;
+		}
+		const estimate = estimateBudgetForSourceRun({
+			source,
+			plannedSteps: budgetableExecutableSteps(planSourcePipeline({ source, from })),
+			budget: config.api.budget,
+			extraction: config.extraction,
+			force: true,
+		});
+		sources.push({ source_id: source.id, filename: source.filename, from, estimated_usd: estimate.totalUsd });
+	}
+
+	const estimatedUsd = sources.reduce((sum, source) => sum + source.estimated_usd, 0);
+	return { data: { sources, in_progress: inProgress, estimated_usd: Number(estimatedUsd.toFixed(4)) } };
+}
+
+/** Queues the planned runs one by one, so each passes the monthly budget gate. Stops once the budget is used up. */
+export async function startReprocess(): Promise<ReprocessResponse> {
+	const { sources } = (await getReprocessPlan()).data;
+	let queued = 0;
+	let budgetExceeded = false;
+
+	for (const source of sources) {
+		try {
+			await createPipelineRunJob({
+				source_id: source.source_id,
+				from: source.from,
+				// Without a stop, every source would run its own archive-wide analysis.
+				up_to: 'graph',
+				force: true,
+				tag: 'reprocess',
+			});
+			queued++;
+		} catch (error) {
+			if (!(error instanceof PipelineError)) throw error;
+			if (error.code === PIPELINE_ERROR_CODES.PIPELINE_BUDGET_EXCEEDED) {
+				budgetExceeded = true;
+				break;
+			}
+			// Someone else started or deleted this source after the plan was made.
+			if (
+				error.code !== PIPELINE_ERROR_CODES.PIPELINE_RETRY_CONFLICT &&
+				error.code !== PIPELINE_ERROR_CODES.PIPELINE_SOURCE_NOT_FOUND
+			) {
+				throw error;
+			}
+		}
+	}
+
+	return { data: { queued, not_queued: sources.length - queued, budget_exceeded: budgetExceeded } };
 }
 
 export function buildPipelineAcceptedResponse(
