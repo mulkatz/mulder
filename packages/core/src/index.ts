@@ -77,6 +77,7 @@ export {
 	getReprocessConfigSubset,
 	loadConfig,
 	mulderConfigSchema,
+	parseEnvReference,
 } from './config/index.js';
 export type {
 	AcquisitionChannel,

@@ -10,6 +10,8 @@ import {
 	createLogger,
 	loadConfig,
 	type MulderConfig,
+	MulderError,
+	parseEnvReference,
 } from '@mulder/core';
 import { createApp } from './app.js';
 
@@ -47,12 +49,24 @@ function resolveRuntimeConfig(): {
 	return { apiConfig: CONFIG_DEFAULTS.api, configExists: false, configPath };
 }
 
+/** The reference text is public, so accepting it as a secret would let anyone authenticate. */
+function assertResolvedSecrets({ auth }: ApiConfig): void {
+	const secrets = [...auth.api_keys.map((entry) => entry.key), auth.browser.session_secret];
+	const missing = secrets.flatMap((secret) => parseEnvReference(secret) ?? []);
+	if (missing.length > 0) {
+		throw new MulderError(`API secrets are not set: ${missing.join(', ')}`, 'CONFIG_INVALID', {
+			context: { missing },
+		});
+	}
+}
+
 export function startApiServer(): ReturnType<typeof serve> {
 	const logger = createLogger();
 	const { apiConfig, configExists, configPath, mulderConfig } = resolveRuntimeConfig();
 	if (mulderConfig) {
 		assertProductionServiceConfig(mulderConfig);
 	}
+	assertResolvedSecrets(apiConfig);
 	const app = createApp({ logger, config: apiConfig });
 	const port = resolveApiPort(apiConfig);
 	const server = serve({ fetch: app.fetch, port });

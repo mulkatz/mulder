@@ -45,6 +45,34 @@ function formatZodPath(path: readonly PropertyKey[]): string {
 		.join('');
 }
 
+const ENV_REFERENCE_PATTERN = /^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$/;
+
+/** Returns the variable name when the value is an environment reference such as `${MULDER_API_KEY}`. */
+export function parseEnvReference(value: string): string | undefined {
+	return ENV_REFERENCE_PATTERN.exec(value)?.[1];
+}
+
+/** Unset variables keep their reference, so commands that do not need the secret still load the config. */
+function resolveEnvReference(value: string): string {
+	const name = parseEnvReference(value);
+	return (name && process.env[name]) || value;
+}
+
+function resolveApiSecrets(config: MulderConfig): MulderConfig {
+	const { auth } = config.api;
+	return {
+		...config,
+		api: {
+			...config.api,
+			auth: {
+				...auth,
+				api_keys: auth.api_keys.map((entry) => ({ ...entry, key: resolveEnvReference(entry.key) })),
+				browser: { ...auth.browser, session_secret: resolveEnvReference(auth.browser.session_secret) },
+			},
+		},
+	};
+}
+
 /**
  * Load, parse, validate, and freeze the Mulder config.
  *
@@ -110,8 +138,8 @@ export function loadConfig(path?: string): Readonly<MulderConfig> {
 		throw err;
 	}
 
-	// 5. Deep freeze the result
-	return deepFreeze(config);
+	// 5. Resolve API secrets from the environment and deep freeze the result
+	return deepFreeze(resolveApiSecrets(config));
 }
 
 function resolveConfigPath(path?: string): string {

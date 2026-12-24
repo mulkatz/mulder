@@ -195,6 +195,8 @@ api:
     enabled: true
 ```
 
+API keys and the session secret may be environment references (`"${NAME}"`). The config loader resolves them; the API refuses to start while one is unset, because the reference text itself is public.
+
 **Future:** OAuth/OIDC can be added behind the same route/middleware boundary if needed.
 
 **Unauthenticated endpoints:** `/api/health`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/session`, and `/api/auth/invitations/accept`.
