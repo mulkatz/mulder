@@ -895,6 +895,10 @@ const pipelineSchema = pipelineObj.default(defaults(pipelineObj));
 // --- Vertex AI ---
 
 const vertexObj = z.object({
+	/** Gemini model for every generation call. Google retires models, so this must stay configurable. */
+	model: z.string().min(1).default('gemini-3.5-flash-lite'),
+	/** Endpoint for Gemini calls: `eu`, `us`, `global` or a region. Embeddings use `gcp.region`. */
+	location: z.string().min(1).default('eu'),
 	max_concurrent_requests: z.number().int().min(1).max(20).default(2),
 	request_timeout_ms: z.number().positive().int().default(120_000),
 });
