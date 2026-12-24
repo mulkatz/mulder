@@ -179,7 +179,7 @@ interface SegmentCauseDetails {
 
 function errorField(cause: unknown, key: string): unknown {
 	if (cause !== null && typeof cause === 'object' && key in cause) {
-		return (cause as Record<string, unknown>)[key];
+		return Reflect.get(cause, key);
 	}
 	return undefined;
 }

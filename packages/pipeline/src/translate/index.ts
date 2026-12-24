@@ -79,15 +79,17 @@ function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+	return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 function errorCause(error: unknown): unknown {
 	return errorField(error, 'cause');
 }
 
 function errorContext(error: unknown): Record<string, unknown> | null {
 	const context = errorField(error, 'context');
-	return context && typeof context === 'object' && !Array.isArray(context)
-		? (context as Record<string, unknown>)
-		: null;
+	return isPlainRecord(context) ? context : null;
 }
 
 function errorChain(error: unknown): unknown[] {
@@ -104,9 +106,7 @@ function parseApiErrorMessage(message: string): Record<string, unknown> | null {
 	try {
 		const parsed = JSON.parse(message);
 		const apiError = parsed && typeof parsed === 'object' ? Reflect.get(parsed, 'error') : null;
-		return apiError && typeof apiError === 'object' && !Array.isArray(apiError)
-			? (apiError as Record<string, unknown>)
-			: null;
+		return isPlainRecord(apiError) ? apiError : null;
 	} catch {
 		return null;
 	}

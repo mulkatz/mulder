@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { pdfNativeTextMeetsSkipThreshold } from './index.js';
 
 describe('PDF native text Document AI skip routing', () => {
+	// mulder-allow-type-assertion: the routing check reads only these thresholds from the config.
 	const config = {
 		document_quality: {
 			extraction_routing: {
