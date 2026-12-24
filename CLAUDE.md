@@ -157,7 +157,7 @@ Pipeline steps call service interfaces → registry selects implementation → G
 - **Atomic commits** — one logical change per commit
 - **Semantic commit messages**: `feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`, `style:`, `ci:`
 - Examples: `feat: add entity extraction pipeline step`, `fix: handle corrupt PDF in ingest`, `chore: update dependencies`
-- Always include `Co-Authored-By` trailer when Claude contributes
+- No AI attribution in commits or PRs
 
 ## Naming Conventions
 
@@ -316,6 +316,8 @@ mulder/
 
 ## Testing
 
+- **Keep tests minimal.** Test what is necessary, not what is possible: logic that can break silently, permissions, data loss, and regressions that happened. No tests for markup, wiring or types, and no new spec document or test suite per change.
+- Check UI changes once in a real browser instead of writing component tests
 - Vitest
 - Fixtures from `fixtures/` — never invent API response structures
 - Focus areas: config validation, pipeline step isolation
