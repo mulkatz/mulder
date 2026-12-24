@@ -4,9 +4,10 @@ import { createLogger } from './shared/logger.js';
 import { createVertexClient } from './vertex.js';
 
 function fakeAi() {
-	const generateContent = vi.fn(async () => ({ text: '{}' }));
-	const countTokens = vi.fn(async () => ({ totalTokens: 1 }));
+	const generateContent = vi.fn(async (_request: { model: string }) => ({ text: '{}' }));
+	const countTokens = vi.fn(async (_request: { model: string }) => ({ totalTokens: 1 }));
 	const embedContent = vi.fn(async () => ({ embeddings: [{ values: [1] }] }));
+	// mulder-allow-type-assertion: the client only uses these three SDK methods.
 	const ai = { models: { generateContent, countTokens, embedContent } } as unknown as GoogleGenAI;
 	return { ai, generateContent, countTokens, embedContent };
 }
@@ -30,7 +31,7 @@ describe('createVertexClient', () => {
 		await client.embed(['p'], 'embedding-model', 1);
 
 		const models = [...generation.generateContent.mock.calls, ...generation.countTokens.mock.calls].map(
-			([request]: unknown[]) => (request as { model: string }).model,
+			([request]) => request.model,
 		);
 		expect(models).toEqual(Array(4).fill('configured-model'));
 		expect(embedding.embedContent).toHaveBeenCalledOnce();
