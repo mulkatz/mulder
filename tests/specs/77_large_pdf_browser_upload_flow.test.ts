@@ -784,7 +784,16 @@ describe('Spec 77 — Large PDF Browser Upload Flow', () => {
 		expect(firstComplete.status).toBe(202);
 		await processOneJob(workerContext, workerModule);
 
-		const member = seedSession('member');
+		const outsider = seedSession('member');
+		const rejected = await sessionPost(app, outsider, '/api/uploads/documents/initiate', {
+			filename: 'member-upload.pdf',
+			size_bytes: fixturePdf.byteLength,
+			content_type: 'application/pdf',
+		});
+		expect(rejected.status).toBe(403);
+
+		// Uploads need an admin, so the uploader only becomes a member afterwards.
+		const member = seedSession('admin');
 		const secondInitiate = await sessionPost(app, member, '/api/uploads/documents/initiate', {
 			filename: 'member-duplicate.pdf',
 			size_bytes: fixturePdf.byteLength,
@@ -806,6 +815,8 @@ describe('Spec 77 — Large PDF Browser Upload Flow', () => {
 		const secondCompleteBody = await readJson(secondComplete);
 		const secondJobId = String((secondCompleteBody.data as Record<string, unknown>).job_id);
 		await processOneJob(workerContext, workerModule);
+
+		db.runSql(`UPDATE api_users SET role = 'member' WHERE id = '${member.userId}';`);
 
 		const memberStatus = await apiGet(
 			app,

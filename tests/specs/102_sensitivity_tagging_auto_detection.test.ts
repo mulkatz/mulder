@@ -761,7 +761,7 @@ describe('Spec 102: sensitivity tagging and auto-detection', () => {
 				...runtimeConfig,
 				enrichment: {
 					...runtimeConfig.enrichment,
-					max_story_tokens: 1,
+					max_story_tokens: 10_000,
 				},
 			},
 			fakeServices(

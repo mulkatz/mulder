@@ -72,6 +72,8 @@ function startApiServer(port: number): SpawnedProcess {
 		env: {
 			...process.env,
 			NODE_ENV: 'test',
+			MULDER_API_KEY: 'test-api-key',
+			MULDER_SESSION_SECRET: 'test-session-secret',
 			PORT: String(port),
 			MULDER_LOG_LEVEL: 'silent',
 			PGHOST: '',

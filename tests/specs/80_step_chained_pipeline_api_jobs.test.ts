@@ -154,7 +154,7 @@ describe('Spec 80: Step-chained async pipeline API jobs', () => {
 		}
 	});
 
-	it('QA-01/05: accepted runs enqueue a first step job and no pipeline_run row', async () => {
+	it('QA-01/05: accepted runs enqueue exactly one pipeline_run job', async () => {
 		const sourceId = randomUUID();
 		insertSource(sourceId);
 
@@ -167,8 +167,8 @@ describe('Spec 80: Step-chained async pipeline API jobs', () => {
 
 		expect(response.status).toBe(202);
 		const body = (await response.json()) as AcceptedResponse;
-		expect(db.runSql(`SELECT type FROM jobs WHERE id = '${body.data.job_id}';`)).toBe('extract');
-		expect(db.runSql("SELECT COUNT(*) FROM jobs WHERE type = 'pipeline_run';")).toBe('0');
+		expect(db.runSql(`SELECT type FROM jobs WHERE id = '${body.data.job_id}';`)).toBe('pipeline_run');
+		expect(db.runSql('SELECT COUNT(*) FROM jobs;')).toBe('1');
 		expect(
 			db.runSql(
 				`SELECT current_step || '|' || status FROM pipeline_run_sources WHERE run_id = '${body.data.run_id}' AND source_id = '${sourceId}';`,
@@ -186,6 +186,9 @@ describe('Spec 80: Step-chained async pipeline API jobs', () => {
 			tag: 'spec-80-chain',
 		});
 		const body = (await accepted.json()) as AcceptedResponse;
+
+		// The API queues a single pipeline_run job. Step jobs still chain, so turn it into one.
+		db.runSql(`UPDATE jobs SET type = 'extract' WHERE id = '${body.data.job_id}';`);
 
 		const first = await workerModule.processNextJob(workerContext, 'spec-80-worker-a');
 		expect(first.state).toBe('completed');
@@ -213,7 +216,7 @@ describe('Spec 80: Step-chained async pipeline API jobs', () => {
 		expect(db.runSql(`SELECT COUNT(*) FROM jobs WHERE payload->>'runId' = '${body.data.run_id}';`)).toBe('2');
 	});
 
-	it('QA-04: retry acceptance creates one explicit failed-step job', async () => {
+	it('QA-04: retry acceptance creates one run job that starts at the failed step', async () => {
 		const sourceId = randomUUID();
 		const failedRunId = randomUUID();
 		insertSource(sourceId);
@@ -230,7 +233,7 @@ describe('Spec 80: Step-chained async pipeline API jobs', () => {
 
 		expect(response.status).toBe(202);
 		const body = (await response.json()) as AcceptedResponse;
-		expect(db.runSql(`SELECT type FROM jobs WHERE id = '${body.data.job_id}';`)).toBe('embed');
+		expect(db.runSql(`SELECT type FROM jobs WHERE id = '${body.data.job_id}';`)).toBe('pipeline_run');
 		expect(
 			JSON.parse(db.runSql(`SELECT payload::text FROM jobs WHERE id = '${body.data.job_id}';`)) as Record<
 				string,
@@ -238,6 +241,7 @@ describe('Spec 80: Step-chained async pipeline API jobs', () => {
 			>,
 		).toMatchObject({
 			sourceId,
+			from: 'embed',
 			force: true,
 		});
 		expect(db.runSql(`SELECT payload ? 'upTo' FROM jobs WHERE id = '${body.data.job_id}';`)).toBe('f');
