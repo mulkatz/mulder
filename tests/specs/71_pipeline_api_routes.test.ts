@@ -279,11 +279,12 @@ describe('Spec 71 — Async Pipeline API Routes', () => {
 		expect((runRow.options as Record<string, unknown>).up_to).toBe('extract');
 
 		const jobType = db.runSql(`SELECT type FROM jobs WHERE id = '${body.data.job_id}';`);
-		expect(jobType).toBe('extract');
+		expect(jobType).toBe('pipeline_run');
 		const jobRow = readJsonCell(`SELECT payload::text FROM jobs WHERE id = '${body.data.job_id}';`);
 		expect(jobRow).toMatchObject({
 			sourceId,
 			runId: body.data.run_id,
+			from: 'extract',
 			upTo: 'extract',
 			tag: 'api-run',
 			force: false,
@@ -368,10 +369,11 @@ describe('Spec 71 — Async Pipeline API Routes', () => {
 		expect(body.links.status).toMatch(/^\/api\/jobs\/[0-9a-f-]+$/i);
 
 		const jobType = db.runSql(`SELECT type FROM jobs WHERE id = '${body.data.job_id}';`);
-		expect(jobType).toBe('segment');
+		expect(jobType).toBe('pipeline_run');
 		const jobRow = readJsonCell(`SELECT payload::text FROM jobs WHERE id = '${body.data.job_id}';`);
 		expect(jobRow).toMatchObject({
 			sourceId,
+			from: 'segment',
 			tag: 'retry-api',
 			force: true,
 		});

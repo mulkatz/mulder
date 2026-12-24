@@ -42,6 +42,7 @@ import type {
 	EntityStoryResponse,
 } from '../routes/entities.schemas.js';
 import { assertOperatorPrincipal } from './api-runtime.js';
+import { loadEntityNames } from './reference-labels.js';
 
 type CoreEntity = Entity;
 type CoreEntityAlias = EntityAlias;
@@ -162,11 +163,13 @@ function mapStory(story: Awaited<ReturnType<typeof findStoriesByEntityId>>[numbe
 	};
 }
 
-function mapEdge(edge: CoreEntityEdge): EntityEdgeResponse {
+function mapEdge(edge: CoreEntityEdge, names: Map<string, string>): EntityEdgeResponse {
 	return {
 		id: edge.id,
 		source_entity_id: edge.sourceEntityId,
+		source_entity_name: names.get(edge.sourceEntityId) ?? null,
 		target_entity_id: edge.targetEntityId,
+		target_entity_name: names.get(edge.targetEntityId) ?? null,
 		relationship: edge.relationship,
 		edge_type: edge.edgeType,
 		confidence: edge.confidence,
@@ -311,8 +314,13 @@ export async function getEntityEdges(
 
 	await requireEntityById(pool, id, maxSensitivityLevel);
 	const edges = await findEdgesByEntityId(pool, id, { maxSensitivityLevel });
+	const names = await loadEntityNames(
+		pool,
+		edges.flatMap((edge) => [edge.sourceEntityId, edge.targetEntityId]),
+		maxSensitivityLevel,
+	);
 	const response: EntityEdgesResponse = {
-		data: edges.map(mapEdge),
+		data: edges.map((edge) => mapEdge(edge, names)),
 	};
 
 	requestLogger.info(

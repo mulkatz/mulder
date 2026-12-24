@@ -228,6 +228,7 @@ describe('Spec 109: review workflow infrastructure', () => {
 
 		const queues = await coreModule.listReviewQueues(pool);
 		expect(queues.map((queue) => queue.queueKey).sort()).toEqual([
+			'assertion_classifications',
 			'conflicts',
 			'contested_artifacts',
 			'credibility_profiles',

@@ -141,8 +141,14 @@ ingest_provenance:
 extraction:
   native_text_threshold: 0.9         # Skip Document AI if >= 90% pages have native text
   max_vision_pages: 20               # Circuit breaker: max pages sent to Gemini Vision fallback
+  document_ai_max_pages_per_request: 30
   segmentation:
     model: "gemini-2.5-flash"
+    window_pages: 8                  # Segment long documents in bounded page windows
+    window_overlap_pages: 1          # Keep context across article/page boundaries
+    max_media_pages_per_window: 8    # Cap page images per segmentation request
+    send_page_images_for_native: false
+    send_page_images_for_document_ai: true
 
 # --- Document Quality ---
 document_quality:
@@ -421,6 +427,7 @@ pipeline:
 # --- Vertex AI ---
 vertex:
   max_concurrent_requests: 2             # Per-worker process Vertex AI concurrency limit (1-20)
+  request_timeout_ms: 120000             # Hard timeout for one Vertex/Gemini request
 
 # --- Cost Safety ---
 safety:

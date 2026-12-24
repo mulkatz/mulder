@@ -47,6 +47,7 @@ import {
 	decodeUtf8TextBuffer,
 	deriveMarkdownTitle,
 	detectSourceType,
+	executeAnalyze,
 	executeEmbed,
 	executeEnrich,
 	executeExtract,
@@ -84,7 +85,7 @@ export interface DispatchResult {
 export type DispatchResultKind = DispatchResult['jobType'];
 
 function assertStepSucceeded(job: WorkerJobEnvelope, stepName: string, status: string): void {
-	if (status === 'success' || status === 'skipped') {
+	if (status === 'success' || status === 'partial' || status === 'skipped') {
 		return;
 	}
 
@@ -1127,6 +1128,11 @@ export const dispatchJob: WorkerDispatchFn = async (job, context) => {
 				target_language: result.data.targetLanguage,
 				output_format: result.data.outputFormat,
 			};
+		}
+		case 'analyze': {
+			const result = await executeAnalyze({ full: true }, config, services, pool, log);
+			assertStepSucceeded(job, 'analyze', result.status);
+			return { outcome: result.status, processed: result.metadata.items_processed };
 		}
 		case 'pipeline_run': {
 			const runOptions: PipelineRunOptions = {

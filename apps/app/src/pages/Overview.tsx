@@ -1,7 +1,8 @@
 import type { TFunction } from 'i18next';
-import { AlertTriangle, Archive, Network, Plus, ShieldCheck, Workflow } from 'lucide-react';
+import { AlertTriangle, Archive, Network, ShieldCheck, Workflow } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { AddSourcesButton } from '@/components/AddSourcesButton';
 import { type DataColumn, DataTable } from '@/components/DataTable';
 import { InspectorPanel, InspectorSection } from '@/components/InspectorPanel';
 import { MetricCard } from '@/components/MetricCard';
@@ -9,11 +10,13 @@ import { PageHeader } from '@/components/PageHeader';
 import { StateNotice } from '@/components/StateNotice';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Toolbar } from '@/components/Toolbar';
+import { useIsOperator } from '@/features/auth/roles';
 import { useDocuments } from '@/features/documents/useDocuments';
 import { useContradictions } from '@/features/evidence/useContradictions';
 import { useEvidenceSummary } from '@/features/evidence/useEvidenceSummary';
 import { useJobs } from '@/features/jobs/useJobs';
 import { useStatus } from '@/features/status/useStatus';
+import { cn } from '@/lib/cn';
 import { getErrorMessage, isApiUnavailableError } from '@/lib/query-state';
 import type { ActivityEvent, AnalysisRun, Finding } from '@/lib/types';
 import { buildOverviewMetrics, contradictionsToFindings, jobsToActivity, jobToAnalysisRun } from '@/lib/view-models';
@@ -133,8 +136,10 @@ export function OverviewPage() {
 	const statusQuery = useStatus();
 	const jobsQuery = useJobs({ limit: 8 });
 	const documentsQuery = useDocuments({ limit: 5 });
-	const evidenceQuery = useEvidenceSummary();
-	const contradictionsQuery = useContradictions({ limit: 5 });
+	// Evidence snapshots are operator-only, so members get the page without those panels.
+	const isOperator = useIsOperator();
+	const evidenceQuery = useEvidenceSummary(isOperator);
+	const contradictionsQuery = useContradictions({ limit: 5 }, isOperator);
 	const viewModelContext = { locale: i18n.language, t };
 
 	const metrics = buildOverviewMetrics(
@@ -183,14 +188,13 @@ export function OverviewPage() {
 								<Archive className="size-4" />
 								{t('overview.viewSources')}
 							</Link>
-							<Link
+							<AddSourcesButton
 								className="inline-flex h-9 items-center gap-2 rounded-md bg-accent px-3 text-sm font-medium text-text-inverse transition-colors hover:bg-accent-hover"
+								disabledClassName="inline-flex h-9 items-center gap-2 rounded-md border border-border bg-field px-3 text-sm font-medium text-text-subtle opacity-70"
 								title={t('overview.startAnalysisTitle')}
-								to="/sources/add"
 							>
-								<Plus className="size-4" />
 								{t('overview.startAnalysis')}
-							</Link>
+							</AddSourcesButton>
 						</>
 					}
 					description={t('overview.description')}
@@ -226,14 +230,13 @@ export function OverviewPage() {
 							<Archive className="size-4" />
 							{t('overview.viewSources')}
 						</Link>
-						<Link
+						<AddSourcesButton
 							className="inline-flex h-9 items-center gap-2 rounded-md bg-accent px-3 text-sm font-medium text-text-inverse transition-colors hover:bg-accent-hover"
+							disabledClassName="inline-flex h-9 items-center gap-2 rounded-md border border-border bg-field px-3 text-sm font-medium text-text-subtle opacity-70"
 							title={t('overview.startAnalysisTitle')}
-							to="/sources/add"
 						>
-							<Plus className="size-4" />
 							{t('overview.startAnalysis')}
-						</Link>
+						</AddSourcesButton>
 					</>
 				}
 				description={t('overview.description')}
@@ -246,12 +249,16 @@ export function OverviewPage() {
 
 				<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
 					<MetricCard icon={<Archive className="size-4" />} metric={metrics[0]} />
-					<MetricCard icon={<Network className="size-4" />} metric={metrics[1]} />
-					<MetricCard icon={<AlertTriangle className="size-4" />} metric={metrics[2]} />
+					{isOperator ? (
+						<>
+							<MetricCard icon={<Network className="size-4" />} metric={metrics[1]} />
+							<MetricCard icon={<AlertTriangle className="size-4" />} metric={metrics[2]} />
+						</>
+					) : null}
 					<MetricCard icon={<ShieldCheck className="size-4" />} metric={metrics[3]} />
 				</div>
 
-				<div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+				<div className={cn('grid gap-4', isOperator && 'xl:grid-cols-[minmax(0,1fr)_360px]')}>
 					<section className="panel min-w-0 overflow-hidden">
 						<Toolbar>
 							<div className="flex items-center gap-2">
@@ -283,26 +290,28 @@ export function OverviewPage() {
 						/>
 					</section>
 
-					<InspectorPanel subtitle={t('overview.findingsSubtitle')} title={t('overview.findingsTitle')}>
-						<div className="-m-4">
-							{contradictionsQuery.error || contradictionsQuery.isLoading ? (
-								<div className="p-4">
-									<QueryNotice
-										error={contradictionsQuery.error}
-										errorFallback={t('common.apiRequestFailed')}
-										errorTitle={t('overview.findingsErrorTitle')}
-										isLoading={contradictionsQuery.isLoading}
-										loadingTitle={t('overview.findingsLoadingTitle')}
-										unavailableTitle={t('overview.findingsUnavailableTitle')}
-									/>
-								</div>
-							) : findings.length > 0 ? (
-								findings.map((finding) => <FindingRow finding={finding} key={finding.id} />)
-							) : (
-								<div className="p-4 text-sm text-text-muted">{t('overview.noFindings')}</div>
-							)}
-						</div>
-					</InspectorPanel>
+					{isOperator ? (
+						<InspectorPanel subtitle={t('overview.findingsSubtitle')} title={t('overview.findingsTitle')}>
+							<div className="-m-4">
+								{contradictionsQuery.error || contradictionsQuery.isLoading ? (
+									<div className="p-4">
+										<QueryNotice
+											error={contradictionsQuery.error}
+											errorFallback={t('common.apiRequestFailed')}
+											errorTitle={t('overview.findingsErrorTitle')}
+											isLoading={contradictionsQuery.isLoading}
+											loadingTitle={t('overview.findingsLoadingTitle')}
+											unavailableTitle={t('overview.findingsUnavailableTitle')}
+										/>
+									</div>
+								) : findings.length > 0 ? (
+									findings.map((finding) => <FindingRow finding={finding} key={finding.id} />)
+								) : (
+									<div className="p-4 text-sm text-text-muted">{t('overview.noFindings')}</div>
+								)}
+							</div>
+						</InspectorPanel>
+					) : null}
 				</div>
 
 				<div className="grid gap-4 xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
@@ -333,14 +342,18 @@ export function OverviewPage() {
 									<span className="text-sm text-text-muted">{t('overview.indexedSources')}</span>
 									<span className="font-mono text-sm text-text">{sourceCountValue}</span>
 								</div>
-								<div className="flex items-center justify-between gap-3 rounded-md bg-field p-3">
-									<span className="text-sm text-text-muted">{t('overview.scoredSources')}</span>
-									<span className="font-mono text-sm text-text">{scoredSourcesValue}</span>
-								</div>
-								<div className="flex items-center justify-between gap-3 rounded-md bg-field p-3">
-									<span className="text-sm text-text-muted">{t('overview.openContradictions')}</span>
-									<span className="font-mono text-sm text-text">{openContradictionsValue}</span>
-								</div>
+								{isOperator ? (
+									<>
+										<div className="flex items-center justify-between gap-3 rounded-md bg-field p-3">
+											<span className="text-sm text-text-muted">{t('overview.scoredSources')}</span>
+											<span className="font-mono text-sm text-text">{scoredSourcesValue}</span>
+										</div>
+										<div className="flex items-center justify-between gap-3 rounded-md bg-field p-3">
+											<span className="text-sm text-text-muted">{t('overview.openContradictions')}</span>
+											<span className="font-mono text-sm text-text">{openContradictionsValue}</span>
+										</div>
+									</>
+								) : null}
 							</div>
 							{documentsQuery.isSuccess && sourceCount === 0 ? (
 								<StateNotice className="mt-3" title={t('overview.emptyCorpusTitle')}>

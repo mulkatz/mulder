@@ -1,5 +1,12 @@
 import { z } from 'zod';
 
+export const EvidenceAnalysisAcceptedResponseSchema = z.object({
+	data: z.object({ job_id: z.string().uuid() }),
+	links: z.object({ status: z.string() }),
+});
+
+export type EvidenceAnalysisAcceptedResponse = z.infer<typeof EvidenceAnalysisAcceptedResponseSchema>;
+
 export const EVIDENCE_CONTRADICTION_STATUS_VALUES = ['potential', 'confirmed', 'dismissed', 'all'] as const;
 export const EVIDENCE_CLUSTER_TYPE_VALUES = ['temporal', 'spatial', 'spatio-temporal'] as const;
 export const EVIDENCE_DATA_RELIABILITY_VALUES = ['insufficient', 'low', 'moderate', 'high'] as const;
@@ -43,6 +50,11 @@ export const EvidenceClustersQuerySchema = z.object({
 	cluster_type: EvidenceClusterTypeSchema.optional(),
 });
 
+export const EvidenceEntityReferenceSchema = z.object({
+	id: z.string().uuid(),
+	name: z.string().nullable(),
+});
+
 export const EvidenceContradictionAnalysisSchema = z.object({
 	verdict: z.enum(['confirmed', 'dismissed']),
 	winning_claim: z.enum(['A', 'B', 'neither']),
@@ -59,10 +71,15 @@ export const EvidenceContradictionAttributesSchema = z.object({
 export const EvidenceContradictionSchema = z.object({
 	id: z.string().uuid(),
 	source_entity_id: z.string().uuid(),
+	source_entity_name: z.string().nullable(),
 	target_entity_id: z.string().uuid(),
+	target_entity_name: z.string().nullable(),
 	relationship: z.string(),
 	edge_type: z.enum(['POTENTIAL_CONTRADICTION', 'CONFIRMED_CONTRADICTION', 'DISMISSED_CONTRADICTION']),
 	story_id: z.string().uuid().nullable(),
+	story_title: z.string().nullable(),
+	source_id: z.string().uuid().nullable(),
+	source_name: z.string().nullable(),
 	confidence: z.number().min(0).max(1).nullable(),
 	attributes: EvidenceContradictionAttributesSchema,
 	analysis: EvidenceContradictionAnalysisSchema.nullable(),
@@ -100,6 +117,7 @@ export const EvidenceReliabilitySourcesResponseSchema = z.object({
 export const EvidenceChainSnapshotSchema = z.object({
 	id: z.string().uuid(),
 	path: z.array(z.string().uuid()),
+	entities: z.array(EvidenceEntityReferenceSchema),
 	strength: z.number().min(0).max(1),
 	supports: z.boolean(),
 	computed_at: z.string(),
@@ -127,6 +145,7 @@ export const EvidenceClusterSchema = z.object({
 	time_end: z.string().nullable(),
 	event_count: z.number().int().nonnegative(),
 	event_ids: z.array(z.string().uuid()),
+	events: z.array(EvidenceEntityReferenceSchema),
 	computed_at: z.string(),
 });
 

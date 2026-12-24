@@ -215,7 +215,7 @@ describe('Spec 77: Browser-safe email/password auth', () => {
 		expect(denied.status).toBe(403);
 	});
 
-	it('QA-05b: production invitation creation sends the raw token through the delivery provider only', async () => {
+	it('QA-05b: production invitation creation emails the link and returns the same link to the operator', async () => {
 		const originalDelivery = process.env.MULDER_INVITE_DELIVERY;
 		const originalBaseUrl = process.env.MULDER_APP_BASE_URL;
 		const originalFrom = process.env.MULDER_MAIL_FROM;
@@ -241,13 +241,13 @@ describe('Spec 77: Browser-safe email/password auth', () => {
 				{ Authorization: 'Bearer test-api-key' },
 			);
 			expect(response.status).toBe(201);
-			const responseBody = await response.json();
-			expect(JSON.stringify(responseBody)).not.toContain('/auth/invitations/');
+			const responseBody = (await response.json()) as { data: { invitation_url: string } };
 			expect(fetchMock).toHaveBeenCalledTimes(1);
 
 			const deliveryBody = JSON.parse(String(fetchCalls[0]?.body)) as { to: string; html: string; text: string };
 			expect(deliveryBody.to).toBe('owner@example.com');
-			expect(deliveryBody.text).toContain('https://app.example.test/auth/invitations/');
+			expect(responseBody.data.invitation_url).toContain('https://app.example.test/auth/invitations/');
+			expect(deliveryBody.text).toContain(responseBody.data.invitation_url);
 			expect(deliveryBody.html).toContain('https://app.example.test/auth/invitations/');
 		} finally {
 			globalThis.fetch = originalFetch;

@@ -22,6 +22,9 @@ export const SearchResultContributionSchema = z.object({
 export const SearchResultSchema = z.object({
 	chunk_id: z.string().uuid(),
 	story_id: z.string().uuid(),
+	story_title: z.string().nullable(),
+	source_id: z.string().uuid().nullable(),
+	source_name: z.string().nullable(),
 	content: z.string(),
 	score: z.number(),
 	rerank_score: z.number(),

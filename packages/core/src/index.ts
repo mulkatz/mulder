@@ -77,6 +77,7 @@ export {
 	getReprocessConfigSubset,
 	loadConfig,
 	mulderConfigSchema,
+	parseEnvReference,
 } from './config/index.js';
 export type {
 	AcquisitionChannel,
@@ -541,6 +542,7 @@ export {
 	markJobCompleted,
 	markJobDeadLetter,
 	markJobFailed,
+	markPipelineRunRunning,
 	markTranslatedDocumentsStaleForSource,
 	mergeEntities,
 	mergeJobPayload,
@@ -798,6 +800,7 @@ export {
 } from './shared/sensitivity.js';
 export { createGcpServices } from './shared/services.gcp.js';
 export type {
+	DocumentAiProcessOptions,
 	DocumentAiResult,
 	DocumentAiService,
 	EmailAddress,

@@ -9,14 +9,17 @@
  * @see docs/functional-spec.md §4.5, §9.1
  */
 
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { PDFParse } from 'pdf-parse';
 import type { MulderConfig } from '../config/types.js';
 import { createEmailExtractorService } from './email-extractor.js';
 import type { Logger } from './logger.js';
 import { createOfficeDocumentExtractorService } from './office-document-extractor.js';
 import type {
 	CreateStorageUploadSessionOptions,
+	DocumentAiProcessOptions,
 	DocumentAiResult,
 	DocumentAiService,
 	EmbeddingResult,
@@ -302,6 +305,27 @@ class DevStorageService implements StorageService {
 // Dev Document AI Service
 // ────────────────────────────────────────────────────────────
 
+/** Builds a minimal Document AI result from the text embedded in a PDF. */
+async function embeddedPdfTextAsDocument(pdf: Buffer): Promise<Record<string, unknown>> {
+	const parser = new PDFParse({ data: new Uint8Array(pdf) });
+	try {
+		const result = await parser.getText({ pageJoiner: '' });
+		let text = '';
+		const pages = result.pages.map((page) => {
+			const startIndex = text.length;
+			text += page.text;
+			const textAnchor = { textSegments: [{ startIndex, endIndex: text.length }] };
+			return {
+				layout: { confidence: 0.9 },
+				paragraphs: page.text.trim() ? [{ layout: { confidence: 0.9, textAnchor } }] : [],
+			};
+		});
+		return { text, pages };
+	} finally {
+		await parser.destroy();
+	}
+}
+
 /**
  * Returns pre-recorded Document AI JSON from `fixtures/extracted/`.
  */
@@ -318,8 +342,9 @@ class DevDocumentAiService implements DocumentAiService {
 		documentContent: Buffer,
 		sourceId: string,
 		mediaType = 'application/pdf',
+		options: DocumentAiProcessOptions = {},
 	): Promise<DocumentAiResult> {
-		this.logger.debug({ sourceId, mediaType }, 'DevDocumentAiService: returning fixture data');
+		this.logger.debug({ sourceId, mediaType, pages: options.pages }, 'DevDocumentAiService: returning fixture data');
 
 		// Look for a layout.json in the source's fixture directory
 		const layoutPath = join(this.basePath, sourceId, 'layout.json');
@@ -357,9 +382,10 @@ class DevDocumentAiService implements DocumentAiService {
 			};
 		}
 
-		// Return empty result if no fixture exists
-		this.logger.debug({ sourceId }, 'DevDocumentAiService: no fixture found, returning empty');
-		return { document: {}, pageImages: [] };
+		// Without a fixture, return the text embedded in the PDF, one paragraph per page.
+		// Scanned pages stay textless, but the page count is always real.
+		this.logger.debug({ sourceId }, 'DevDocumentAiService: no fixture found, returning embedded PDF text');
+		return { document: await embeddedPdfTextAsDocument(documentContent), pageImages: [] };
 	}
 }
 
@@ -766,8 +792,8 @@ class DevLlmService implements LlmService {
 // ────────────────────────────────────────────────────────────
 
 /**
- * Returns pre-recorded embedding vectors from `fixtures/embeddings/`.
- * Falls back to zero vectors if no fixture exists.
+ * Returns deterministic word-count vectors, so texts that share words are similar.
+ * Never returns a zero vector: its cosine distance is NaN, which breaks vector search.
  */
 class DevEmbeddingService implements EmbeddingService {
 	private readonly logger: Logger;
@@ -780,12 +806,23 @@ class DevEmbeddingService implements EmbeddingService {
 	}
 
 	async embed(texts: string[]): Promise<EmbeddingResult[]> {
-		this.logger.debug({ textCount: texts.length }, 'DevEmbeddingService: returning fixture/zero vectors');
+		this.logger.debug({ textCount: texts.length }, 'DevEmbeddingService: returning word-count vectors');
 
 		return texts.map((text) => ({
 			text,
-			vector: new Array<number>(DevEmbeddingService.VECTOR_DIM).fill(0),
+			vector: this.toWordCountVector(text),
 		}));
+	}
+
+	private toWordCountVector(text: string): number[] {
+		const vector = new Array<number>(DevEmbeddingService.VECTOR_DIM).fill(0);
+		// The first slot is a small constant that keeps texts without words comparable.
+		vector[0] = 0.01;
+		for (const word of text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []) {
+			const slot = 1 + (createHash('sha256').update(word).digest().readUInt32BE() % (vector.length - 1));
+			vector[slot] += 1;
+		}
+		return vector;
 	}
 }
 

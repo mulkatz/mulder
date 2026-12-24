@@ -15,8 +15,6 @@ import {
 } from '@mulder/core';
 import type pg from 'pg';
 import { z } from 'zod';
-import { z as z3 } from 'zod/v3';
-import { zodToJsonSchema } from 'zod-to-json-schema';
 import type { TranslateData, TranslateInput, TranslateResult } from './types.js';
 
 export type { TranslateData, TranslateInput, TranslateResult, TranslationOutcome } from './types.js';
@@ -40,6 +38,10 @@ interface StoryMaterial {
 	sensitivityMetadata: unknown;
 	entities: Array<{ id: string; name: string; type: string }>;
 }
+
+type Queryable = pg.Pool | pg.PoolClient;
+type TranslatedStoryBundleInput = Parameters<typeof createTranslatedStoryBundle>[1];
+type PreparedTranslatedStoryBundle = Omit<TranslatedStoryBundleInput, 'translationId'>;
 
 const DEFAULT_SOURCE_LANGUAGE = 'und';
 const TEXT_SOURCE_TYPES = new Set(['text', 'url']);
@@ -67,6 +69,77 @@ function validateLanguage(
 		);
 	}
 	return normalized;
+}
+
+function errorField(error: unknown, key: string): unknown {
+	return error && typeof error === 'object' ? Reflect.get(error, key) : undefined;
+}
+
+function errorMessage(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+	return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function errorCause(error: unknown): unknown {
+	return errorField(error, 'cause');
+}
+
+function errorContext(error: unknown): Record<string, unknown> | null {
+	const context = errorField(error, 'context');
+	return isPlainRecord(context) ? context : null;
+}
+
+function errorChain(error: unknown): unknown[] {
+	const chain: unknown[] = [];
+	let current = error;
+	for (let index = 0; current && index < 8; index += 1) {
+		chain.push(current);
+		current = errorCause(current);
+	}
+	return chain;
+}
+
+function parseApiErrorMessage(message: string): Record<string, unknown> | null {
+	try {
+		const parsed = JSON.parse(message);
+		const apiError = parsed && typeof parsed === 'object' ? Reflect.get(parsed, 'error') : null;
+		return isPlainRecord(apiError) ? apiError : null;
+	} catch {
+		return null;
+	}
+}
+
+function describeStructuredGenerationCause(error: unknown): {
+	code: unknown;
+	httpStatus: unknown;
+	message: string;
+	originalMessage: string | null;
+	status: unknown;
+} {
+	const chain = errorChain(error);
+	const originalMessage =
+		chain
+			.map((item) => errorContext(item)?.originalMessage)
+			.find((value): value is string => typeof value === 'string' && value.length > 0) ?? null;
+	const parsedApiError = chain
+		.map((item) => parseApiErrorMessage(errorMessage(item)))
+		.find((value): value is Record<string, unknown> => value !== null);
+	const parsedOriginal = originalMessage ? parseApiErrorMessage(originalMessage) : null;
+	const apiError = parsedApiError ?? parsedOriginal;
+	const message =
+		typeof apiError?.message === 'string' && apiError.message.trim().length > 0
+			? apiError.message
+			: errorMessage(error);
+	return {
+		code: chain.map((item) => errorField(item, 'code')).find((value) => value !== undefined),
+		httpStatus: apiError?.code,
+		message,
+		originalMessage,
+		status: apiError?.status,
+	};
 }
 
 function hashText(content: string): string {
@@ -243,57 +316,82 @@ const translatedStoryResponseSchema = z.object({
 	title: z.string().min(1),
 	subtitle: z.string().nullable().optional(),
 	markdown: z.string().min(1),
-	entity_mentions: z
-		.array(
-			z.object({
-				entity_id: z.string().uuid(),
-				surface_text: z.string().min(1),
-				confidence: z.number().min(0).max(1).nullable().optional(),
-			}),
-		)
-		.default([]),
+	entity_mentions: z.unknown().optional(),
 });
 
-const translatedStoryResponseSchemaV3 = z3.object({
-	title: z3.string().min(1),
-	subtitle: z3.string().nullable().optional(),
-	markdown: z3.string().min(1),
-	entity_mentions: z3
-		.array(
-			z3.object({
-				entity_id: z3.string().uuid(),
-				surface_text: z3.string().min(1),
-				confidence: z3.number().min(0).max(1).nullable().optional(),
-			}),
-		)
-		.default([]),
-});
-
-function readJsonObjectSchema(value: unknown): Record<string, unknown> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) {
-		return {};
-	}
-	return Object.fromEntries(Object.entries(value));
+export function buildTranslatedStoryJsonSchema(): Record<string, unknown> {
+	return {
+		type: 'object',
+		properties: {
+			title: { type: 'string' },
+			subtitle: { type: 'string' },
+			markdown: { type: 'string' },
+			entity_mentions: {
+				type: 'array',
+				items: {
+					type: 'object',
+					properties: {
+						entity_id: { type: 'string' },
+						surface_text: { type: 'string' },
+						confidence: { type: 'number' },
+					},
+					required: ['entity_id', 'surface_text'],
+				},
+			},
+		},
+		required: ['title', 'markdown'],
+	};
 }
 
-const translatedStoryJsonSchema = readJsonObjectSchema(
-	zodToJsonSchema(translatedStoryResponseSchemaV3, {
-		name: 'TranslatedStoryResponse',
-		$refStrategy: 'none',
-	}),
-);
+const translatedStoryJsonSchema = buildTranslatedStoryJsonSchema();
 
-async function ensureTranslatedStories(input: {
+function translatedStoryMentions(
+	rawMentions: unknown,
+	story: StoryMaterial,
+	markdown: string,
+): PreparedTranslatedStoryBundle['mentions'] {
+	if (!Array.isArray(rawMentions)) return [];
+	return rawMentions
+		.map((mention) => {
+			if (!mention || typeof mention !== 'object' || Array.isArray(mention)) return null;
+			const entityId = Reflect.get(mention, 'entity_id');
+			const surfaceText = Reflect.get(mention, 'surface_text');
+			if (typeof entityId !== 'string' || typeof surfaceText !== 'string') return null;
+			const entity = story.entities.find((candidate) => candidate.id === entityId);
+			const offsets = entity ? findUniqueOffset(markdown, surfaceText) : null;
+			if (!entity || !offsets) return null;
+			const rawConfidence = Reflect.get(mention, 'confidence');
+			const confidence =
+				typeof rawConfidence === 'number' && rawConfidence >= 0 && rawConfidence <= 1 ? rawConfidence : null;
+			return {
+				entityId,
+				surfaceText: surfaceText.trim(),
+				startOffset: offsets.start,
+				endOffset: offsets.end,
+				confidence,
+				method: 'llm_structured_verified' as const,
+			};
+		})
+		.filter((mention): mention is NonNullable<typeof mention> => mention !== null);
+}
+
+function translationStoryErrorMessage(causeDetails: ReturnType<typeof describeStructuredGenerationCause>): string {
+	const schemaMessage = `${causeDetails.originalMessage ?? ''}\n${causeDetails.message}`;
+	if (causeDetails.status === 'INVALID_ARGUMENT' && schemaMessage.includes('response_json_schema')) {
+		return 'Vertex rejected translation story schema: INVALID_ARGUMENT';
+	}
+	return causeDetails.message;
+}
+
+async function prepareTranslatedStoryBundles(input: {
 	config: MulderConfig;
 	services: Services;
-	pool: pg.Pool;
 	material: ResolvedSourceMaterial;
-	translationId: string;
 	targetLanguage: string;
 	logger: Logger;
-}): Promise<number> {
-	if (input.material.stories.length === 0) return 0;
-	let count = 0;
+}): Promise<PreparedTranslatedStoryBundle[]> {
+	if (input.material.stories.length === 0) return [];
+	const bundles: PreparedTranslatedStoryBundle[] = [];
 	for (const story of input.material.stories) {
 		const prompt = [
 			'Translate this extracted story. Preserve markdown structure and meaning.',
@@ -308,30 +406,51 @@ async function ensureTranslatedStories(input: {
 		]
 			.filter(Boolean)
 			.join('\n\n');
-		const response = await input.services.llm.generateStructured<z.infer<typeof translatedStoryResponseSchema>>({
-			prompt,
-			systemInstruction:
-				'Translate faithfully. Entity mention offsets will be verified by exact surface matching; omit uncertain mentions.',
-			schema: translatedStoryJsonSchema,
-			responseValidator: (data) => translatedStoryResponseSchema.parse(data),
-		});
-		const mentions = response.entity_mentions
-			.map((mention) => {
-				const entity = story.entities.find((candidate) => candidate.id === mention.entity_id);
-				const offsets = entity ? findUniqueOffset(response.markdown, mention.surface_text) : null;
-				if (!entity || !offsets) return null;
-				return {
-					entityId: mention.entity_id,
-					surfaceText: mention.surface_text,
-					startOffset: offsets.start,
-					endOffset: offsets.end,
-					confidence: mention.confidence ?? null,
-					method: 'llm_structured_verified' as const,
-				};
-			})
-			.filter((mention): mention is NonNullable<typeof mention> => mention !== null);
-		await createTranslatedStoryBundle(input.pool, {
-			translationId: input.translationId,
+		let response: z.infer<typeof translatedStoryResponseSchema>;
+		try {
+			response = await input.services.llm.generateStructured<z.infer<typeof translatedStoryResponseSchema>>({
+				prompt,
+				systemInstruction:
+					'Translate faithfully. Entity mention offsets will be verified by exact surface matching; omit uncertain mentions.',
+				schema: translatedStoryJsonSchema,
+				responseValidator: (data) => translatedStoryResponseSchema.parse(data),
+			});
+		} catch (cause) {
+			const causeDetails = describeStructuredGenerationCause(cause);
+			const message = translationStoryErrorMessage(causeDetails);
+			input.logger.warn(
+				{
+					sourceId: input.material.source.id,
+					storyId: story.storyId,
+					targetLanguage: input.targetLanguage,
+					err: {
+						code: causeDetails.code,
+						httpStatus: causeDetails.httpStatus,
+						message,
+						originalMessage: causeDetails.originalMessage,
+						status: causeDetails.status,
+					},
+				},
+				'Translated story generation failed',
+			);
+			throw new PipelineError(
+				`Translated story generation failed for story ${story.storyId}: ${message}`,
+				PIPELINE_ERROR_CODES.PIPELINE_STEP_FAILED,
+				{
+					cause,
+					context: {
+						sourceId: input.material.source.id,
+						storyId: story.storyId,
+						targetLanguage: input.targetLanguage,
+						causeCode: errorField(cause, 'code'),
+						causeStatus: causeDetails.status,
+						httpStatus: causeDetails.httpStatus,
+					},
+				},
+			);
+		}
+		const mentions = translatedStoryMentions(response.entity_mentions, story, response.markdown);
+		bundles.push({
 			storyId: story.storyId,
 			sourceDocumentId: input.material.source.id,
 			sourceLanguage: input.material.sourceLanguage,
@@ -344,10 +463,42 @@ async function ensureTranslatedStories(input: {
 			sensitivityMetadata: story.sensitivityMetadata,
 			mentions,
 		});
-		count++;
 	}
-	input.logger.info({ sourceId: input.material.source.id, count }, 'Translated story records ensured');
-	return count;
+	return bundles;
+}
+
+async function persistTranslatedStoryBundles(
+	pool: Queryable,
+	translationId: string,
+	bundles: PreparedTranslatedStoryBundle[],
+): Promise<number> {
+	for (const bundle of bundles) {
+		await createTranslatedStoryBundle(pool, {
+			translationId,
+			...bundle,
+		});
+	}
+	return bundles.length;
+}
+
+async function persistCurrentTranslationWithStories(
+	pool: pg.Pool,
+	documentInput: Parameters<typeof createCurrentTranslatedDocument>[1],
+	bundles: PreparedTranslatedStoryBundle[],
+): Promise<{ document: Awaited<ReturnType<typeof createCurrentTranslatedDocument>>; translatedStoryCount: number }> {
+	const client = await pool.connect();
+	try {
+		await client.query('BEGIN');
+		const document = await createCurrentTranslatedDocument(client, documentInput);
+		const translatedStoryCount = await persistTranslatedStoryBundles(client, document.id, bundles);
+		await client.query('COMMIT');
+		return { document, translatedStoryCount };
+	} catch (error) {
+		await client.query('ROLLBACK').catch(() => undefined);
+		throw error;
+	} finally {
+		client.release();
+	}
 }
 
 export async function execute(
@@ -370,23 +521,43 @@ export async function execute(
 	const outputFormat = input.outputFormat ?? config.translation.output_format;
 	const pipelinePath = input.pipelinePath ?? 'translation_only';
 	const material = await resolveSourceMaterial(input, config, services, pool);
+	if (material.sourceLanguage !== DEFAULT_SOURCE_LANGUAGE && material.sourceLanguage === targetLanguage) {
+		throw new PipelineError(
+			`Source language and target language are both ${targetLanguage}`,
+			PIPELINE_ERROR_CODES.PIPELINE_WRONG_STATUS,
+			{ context: { sourceId: input.sourceId, sourceLanguage: material.sourceLanguage, targetLanguage } },
+		);
+	}
 
 	if (config.translation.cache_enabled && input.refresh !== true) {
 		const cached = await findCurrentTranslatedDocument(pool, input.sourceId, targetLanguage);
 		if (cached && cached.contentHash === material.contentHash && cached.outputFormat === outputFormat) {
 			const existingStoryCount = await countTranslatedStoriesForTranslation(pool, cached.id);
+			const expectedStoryCount = material.stories.length;
 			const translatedStoryCount =
-				existingStoryCount > 0
+				expectedStoryCount === 0 || existingStoryCount >= expectedStoryCount
 					? existingStoryCount
-					: await ensureTranslatedStories({
-							config,
-							services,
-							pool,
-							material,
-							translationId: cached.id,
-							targetLanguage,
-							logger,
-						});
+					: await (async () => {
+							const bundles = await prepareTranslatedStoryBundles({
+								config,
+								services,
+								material,
+								targetLanguage,
+								logger,
+							});
+							const client = await pool.connect();
+							try {
+								await client.query('BEGIN');
+								const count = await persistTranslatedStoryBundles(client, cached.id, bundles);
+								await client.query('COMMIT');
+								return count;
+							} catch (error) {
+								await client.query('ROLLBACK').catch(() => undefined);
+								throw error;
+							} finally {
+								client.release();
+							}
+						})();
 			logger.info({ sourceId: input.sourceId, targetLanguage }, 'Translation cache hit');
 			const data: TranslateData = {
 				sourceId: input.sourceId,
@@ -435,28 +606,29 @@ export async function execute(
 		systemInstruction: 'Translate faithfully. Preserve structure and do not add commentary.',
 		media: material.media,
 	});
-
-	const document = await createCurrentTranslatedDocument(pool, {
-		sourceDocumentId: input.sourceId,
-		sourceLanguage: material.sourceLanguage,
-		targetLanguage,
-		translationEngine: config.translation.engine,
-		content: translatedContent,
-		contentHash: material.contentHash,
-		pipelinePath,
-		outputFormat,
-		sensitivityLevel: material.source.sensitivityLevel,
-		sensitivityMetadata: material.source.sensitivityMetadata,
-	});
-	const translatedStoryCount = await ensureTranslatedStories({
+	const bundles = await prepareTranslatedStoryBundles({
 		config,
 		services,
-		pool,
 		material,
-		translationId: document.id,
 		targetLanguage,
 		logger,
 	});
+	const { document, translatedStoryCount } = await persistCurrentTranslationWithStories(
+		pool,
+		{
+			sourceDocumentId: input.sourceId,
+			sourceLanguage: material.sourceLanguage,
+			targetLanguage,
+			translationEngine: config.translation.engine,
+			content: translatedContent,
+			contentHash: material.contentHash,
+			pipelinePath,
+			outputFormat,
+			sensitivityLevel: material.source.sensitivityLevel,
+			sensitivityMetadata: material.source.sensitivityMetadata,
+		},
+		bundles,
+	);
 
 	const data: TranslateData = {
 		sourceId: input.sourceId,

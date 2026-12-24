@@ -25,6 +25,7 @@ import { createOfficeDocumentExtractorService } from './office-document-extracto
 import { withRetry } from './retry.js';
 import type {
 	CreateStorageUploadSessionOptions,
+	DocumentAiProcessOptions,
 	DocumentAiResult,
 	DocumentAiService,
 	EmbeddingResult,
@@ -257,11 +258,12 @@ class GcpDocumentAiService implements DocumentAiService {
 		documentContent: Buffer,
 		sourceId: string,
 		mediaType = 'application/pdf',
+		options: DocumentAiProcessOptions = {},
 	): Promise<DocumentAiResult> {
 		return withRetry(
 			async () => {
 				this.logger.info(
-					{ sourceId, processorName: this.processorName, mediaType },
+					{ sourceId, processorName: this.processorName, mediaType, pages: options.pages },
 					'GcpDocumentAiService: processing',
 				);
 
@@ -272,6 +274,13 @@ class GcpDocumentAiService implements DocumentAiService {
 						mimeType: mediaType,
 					},
 				};
+				if (options.pages && options.pages.length > 0) {
+					request.processOptions = {
+						individualPageSelector: {
+							pages: options.pages,
+						},
+					};
+				}
 
 				const [result] = await this.client.processDocument(request);
 				const document = result.document;
@@ -296,11 +305,16 @@ class GcpDocumentAiService implements DocumentAiService {
 							} else {
 								pageImages.push(Buffer.from(imageContent));
 							}
+						} else {
+							pageImages.push(Buffer.alloc(0));
 						}
 					}
 				}
 
-				this.logger.info({ sourceId, pageCount: pageImages.length }, 'GcpDocumentAiService: processing complete');
+				this.logger.info(
+					{ sourceId, documentPageCount: document.pages?.length ?? 0, pageImageCount: pageImages.length },
+					'GcpDocumentAiService: processing complete',
+				);
 
 				return { document: documentJson, pageImages };
 			},
@@ -499,6 +513,7 @@ export function createGcpServices(config: MulderConfig, logger: Logger): Service
 	// Create VertexClient with concurrency limiter and optional cache
 	const vertexClient = createVertexClient(ai, {
 		maxConcurrentRequests: config.vertex.max_concurrent_requests,
+		requestTimeoutMs: config.vertex.request_timeout_ms,
 		cache,
 		logger,
 	});

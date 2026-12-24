@@ -1,20 +1,19 @@
 import {
-	Activity,
-	AlertCircle,
 	AlertTriangle,
 	BarChart3,
-	Bell,
 	BookOpen,
-	Download,
 	FileText,
 	Gauge,
 	Home,
 	KeyRound,
+	Library,
+	Lightbulb,
 	Link2,
 	Network,
 	Plus,
+	Quote,
 	Search,
-	Settings,
+	Shapes,
 	ShieldCheck,
 	Workflow,
 	X,
@@ -22,93 +21,77 @@ import {
 import { useTranslation } from 'react-i18next';
 import { NavLink } from 'react-router-dom';
 import { IconButton } from '@/components/IconButton';
-import type { CapabilityId } from '@/lib/capabilities';
+import { useIsOperator } from '@/features/auth/roles';
 import { cn } from '@/lib/cn';
 
-const navGroups: {
+interface NavItem {
+	to: string;
 	labelKey: string;
-	items: {
-		to?: string;
-		labelKey: string;
-		icon: typeof Home;
-		capability: CapabilityId;
-	}[];
-}[] = [
+	icon: typeof Home;
+	/** Matches the exact path only, for items whose path is a prefix of another item. */
+	end?: boolean;
+	/** Hidden for members, because the API rejects these requests for them. */
+	operatorOnly?: boolean;
+}
+
+const navGroups: { labelKey: string; items: NavItem[] }[] = [
 	{
 		labelKey: 'navigation.workspace',
 		items: [
-			{ to: '/', labelKey: 'navigation.researchDesk', icon: Home, capability: 'status.overview' },
-			{ labelKey: 'navigation.reviewQueue', icon: ShieldCheck, capability: 'workspace.reviewQueue' },
-			{ labelKey: 'navigation.watchlist', icon: Bell, capability: 'workspace.watchlist' },
-			{ labelKey: 'navigation.researchAgent', icon: Gauge, capability: 'workspace.agent' },
+			{ to: '/', labelKey: 'navigation.researchDesk', icon: Home, end: true },
+			{ to: '/search', labelKey: 'navigation.search', icon: Search },
+			{ to: '/review', labelKey: 'navigation.reviewQueue', icon: ShieldCheck },
 		],
-	},
-	{
-		labelKey: 'navigation.searchGroup',
-		items: [{ labelKey: 'navigation.search', icon: Search, capability: 'search.hybrid' }],
 	},
 	{
 		labelKey: 'navigation.sources',
 		items: [
-			{ to: '/sources', labelKey: 'navigation.allSources', icon: FileText, capability: 'documents.list' },
-			{ to: '/sources/add', labelKey: 'navigation.addSources', icon: Plus, capability: 'sources.add' },
-			{ labelKey: 'navigation.archive', icon: BookOpen, capability: 'documents.viewer' },
-			{ labelKey: 'navigation.sourceQuality', icon: AlertTriangle, capability: 'm10.provenance' },
+			{ to: '/sources', labelKey: 'navigation.allSources', icon: FileText, end: true },
+			{ to: '/collections', labelKey: 'navigation.collections', icon: Library },
+			{ to: '/sources/add', labelKey: 'navigation.addSources', icon: Plus, operatorOnly: true },
 		],
 	},
 	{
 		labelKey: 'navigation.findings',
 		items: [
+			{ to: '/claims', labelKey: 'navigation.claimRegistry', icon: Quote },
 			{
 				to: '/evidence',
-				labelKey: 'navigation.claimsAndEvidence',
-				icon: ShieldCheck,
-				capability: 'evidence.contradictions',
+				labelKey: 'navigation.contradictions',
+				icon: AlertTriangle,
+				end: true,
+				operatorOnly: true,
 			},
-			{ labelKey: 'navigation.contradictions', icon: AlertTriangle, capability: 'evidence.contradictions' },
-			{ labelKey: 'navigation.sourceReliability', icon: BarChart3, capability: 'evidence.reliability' },
-			{ labelKey: 'navigation.evidenceChains', icon: Link2, capability: 'evidence.chains' },
-			{ labelKey: 'navigation.clustersAndTimelines', icon: Network, capability: 'evidence.clusters' },
+			{
+				to: '/evidence/reliability',
+				labelKey: 'navigation.sourceReliability',
+				icon: BarChart3,
+				operatorOnly: true,
+			},
+			{ to: '/evidence/chains', labelKey: 'navigation.evidenceChains', icon: Link2, operatorOnly: true },
+			{ to: '/evidence/clusters', labelKey: 'navigation.clustersAndTimelines', icon: Network, operatorOnly: true },
+			{ to: '/discovery', labelKey: 'navigation.discovery', icon: Lightbulb },
 		],
 	},
 	{
 		labelKey: 'navigation.knowledgeBase',
 		items: [
-			{ labelKey: 'navigation.entities', icon: KeyRound, capability: 'entities.list' },
-			{ labelKey: 'navigation.relationships', icon: Link2, capability: 'relationships.list' },
-			{ labelKey: 'navigation.knowledgeMap', icon: Network, capability: 'graph.aggregate' },
-			{ labelKey: 'navigation.claimRegistry', icon: ShieldCheck, capability: 'evidence.claims' },
-			{ labelKey: 'navigation.taxonomy', icon: BookOpen, capability: 'taxonomy.manage' },
-			{ labelKey: 'navigation.stories', icon: FileText, capability: 'stories.list' },
+			{ to: '/entities', labelKey: 'navigation.entities', icon: Shapes },
+			{ to: '/taxonomy', labelKey: 'navigation.taxonomy', icon: BookOpen },
 		],
 	},
 	{
 		labelKey: 'navigation.operations',
 		items: [
-			{ to: '/runs', labelKey: 'navigation.processing', icon: Workflow, capability: 'jobs.list' },
-			{ labelKey: 'navigation.activity', icon: Activity, capability: 'activity.feed' },
-			{ labelKey: 'navigation.recovery', icon: AlertCircle, capability: 'operations.recovery' },
-			{ labelKey: 'navigation.usageAndCost', icon: BarChart3, capability: 'usage.cost' },
-			{ labelKey: 'navigation.exports', icon: Download, capability: 'exports.list' },
-		],
-	},
-	{
-		labelKey: 'navigation.admin',
-		items: [
-			{ labelKey: 'navigation.settings', icon: Settings, capability: 'settings.admin' },
-			{ labelKey: 'navigation.membersAndAccess', icon: KeyRound, capability: 'admin.members' },
-			{ labelKey: 'navigation.policies', icon: ShieldCheck, capability: 'admin.policies' },
-			{ labelKey: 'navigation.integrations', icon: Network, capability: 'admin.integrations' },
+			{ to: '/runs', labelKey: 'navigation.processing', icon: Workflow },
+			{ to: '/admin/members', labelKey: 'navigation.membersAndAccess', icon: KeyRound, operatorOnly: true },
 		],
 	},
 ];
 
-function capabilityNoteKey(capability: CapabilityId) {
-	return `capabilities.${capability.replaceAll('.', '_')}`;
-}
-
 export function Sidebar({ onClose, mobile = false }: { onClose?: () => void; mobile?: boolean }) {
 	const { t } = useTranslation();
+	const isOperator = useIsOperator();
 
 	return (
 		<aside className="flex h-full w-[var(--sidebar-width)] flex-col border-r border-border bg-panel">
@@ -142,10 +125,10 @@ export function Sidebar({ onClose, mobile = false }: { onClose?: () => void; mob
 						<div key={group.labelKey}>
 							<p className="px-3 text-xs font-medium text-text-subtle">{t(group.labelKey)}</p>
 							<div className="mt-2 space-y-1">
-								{group.items.map((item) => {
-									const Icon = item.icon;
-									const label = t(item.labelKey);
-									if (item.to) {
+								{group.items
+									.filter((item) => isOperator || !item.operatorOnly)
+									.map((item) => {
+										const Icon = item.icon;
 										return (
 											<NavLink
 												className={({ isActive }) =>
@@ -154,31 +137,16 @@ export function Sidebar({ onClose, mobile = false }: { onClose?: () => void; mob
 														isActive && 'bg-accent-soft text-accent',
 													)
 												}
-												end={item.to === '/'}
-												key={item.labelKey}
+												end={item.end}
+												key={item.to}
 												onClick={onClose}
 												to={item.to}
 											>
 												<Icon className="size-4 shrink-0" />
-												<span className="truncate">{label}</span>
+												<span className="truncate">{t(item.labelKey)}</span>
 											</NavLink>
 										);
-									}
-
-									return (
-										<button
-											aria-disabled="true"
-											className="flex h-9 w-full items-center gap-3 rounded-md px-3 text-left text-sm text-text-faint"
-											disabled
-											key={item.labelKey}
-											title={t(capabilityNoteKey(item.capability))}
-											type="button"
-										>
-											<Icon className="size-4 shrink-0" />
-											<span className="truncate">{label}</span>
-										</button>
-									);
-								})}
+									})}
 							</div>
 						</div>
 					))}

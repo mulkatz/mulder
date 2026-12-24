@@ -38,8 +38,9 @@ export type StoryStepJobType = 'enrich' | 'embed' | 'graph';
 export type StepScopedJobType = SourceStepJobType | StoryStepJobType;
 export type UploadFinalizeJobType = 'document_upload_finalize';
 export type TranslateJobType = 'translate';
+export type AnalyzeJobType = 'analyze';
 export type LegacyWorkerJobType = 'pipeline_run';
-export type SupportedJobType = StepScopedJobType | UploadFinalizeJobType | TranslateJobType;
+export type SupportedJobType = StepScopedJobType | UploadFinalizeJobType | TranslateJobType | AnalyzeJobType;
 export type WorkerJobType = SupportedJobType | LegacyWorkerJobType;
 export type WorkerPipelineStepName = StepScopedJobType;
 
@@ -121,6 +122,9 @@ export interface TranslateJobPayload {
 	refresh?: boolean;
 }
 
+/** Analyze is graph-wide and always runs every enabled pass, so it takes no input. */
+export type AnalyzeJobPayload = Record<string, never>;
+
 export type LegacyPipelineRunJobPayload = PipelineRunJobPayload;
 
 export type WorkerJobPayloadMap = {
@@ -132,6 +136,7 @@ export type WorkerJobPayloadMap = {
 	graph: StoryStepJobPayload;
 	document_upload_finalize: DocumentUploadFinalizeJobPayload;
 	translate: TranslateJobPayload;
+	analyze: AnalyzeJobPayload;
 	pipeline_run: LegacyPipelineRunJobPayload;
 };
 
@@ -271,7 +276,8 @@ export function isSupportedJobType(type: string): type is SupportedJobType {
 		type === 'embed' ||
 		type === 'graph' ||
 		type === 'document_upload_finalize' ||
-		type === 'translate'
+		type === 'translate' ||
+		type === 'analyze'
 	);
 }
 
@@ -902,6 +908,7 @@ export function parseWorkerJobPayload(
 	payload: unknown,
 ): DocumentUploadFinalizeJobPayload;
 export function parseWorkerJobPayload(jobId: string, jobType: TranslateJobType, payload: unknown): TranslateJobPayload;
+export function parseWorkerJobPayload(jobId: string, jobType: AnalyzeJobType, payload: unknown): AnalyzeJobPayload;
 export function parseWorkerJobPayload(
 	jobId: string,
 	jobType: LegacyWorkerJobType,
@@ -926,6 +933,10 @@ export function parseWorkerJobPayload(
 
 	if (jobType === 'translate') {
 		return parseTranslatePayload(jobId, payload);
+	}
+
+	if (jobType === 'analyze') {
+		return {};
 	}
 
 	return parsePipelineRunPayload(jobId, payload);
@@ -986,6 +997,12 @@ export function parseWorkerJobEnvelope(job: Job): WorkerJobEnvelope {
 				...job,
 				type: 'translate',
 				payload: parseWorkerJobPayload(job.id, 'translate', job.payload),
+			};
+		case 'analyze':
+			return {
+				...job,
+				type: 'analyze',
+				payload: parseWorkerJobPayload(job.id, 'analyze', job.payload),
 			};
 		case 'pipeline_run':
 			return {

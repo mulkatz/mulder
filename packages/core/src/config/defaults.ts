@@ -176,8 +176,14 @@ export const CONFIG_DEFAULTS = {
 	extraction: {
 		native_text_threshold: 0.9,
 		max_vision_pages: 20,
+		document_ai_max_pages_per_request: 30,
 		segmentation: {
 			model: 'gemini-2.5-flash',
+			window_pages: 8,
+			window_overlap_pages: 1,
+			max_media_pages_per_window: 8,
+			send_page_images_for_native: false,
+			send_page_images_for_document_ai: true,
 		},
 	},
 
@@ -452,6 +458,11 @@ export const CONFIG_DEFAULTS = {
 			partial_results: true,
 			continue_on_page_error: true,
 		},
+	},
+
+	vertex: {
+		max_concurrent_requests: 2,
+		request_timeout_ms: 120_000,
 	},
 
 	safety: {

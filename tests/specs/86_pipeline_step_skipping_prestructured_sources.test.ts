@@ -300,7 +300,7 @@ describe('Spec 86 — Pipeline Step Skipping for Pre-Structured Sources', () => 
 		).toBe('enrich|completed');
 	});
 
-	it('QA-05: API acceptance enqueues enrich instead of segment for pre-structured sources', async () => {
+	it('QA-05: API acceptance enqueues one run job without a segment job for pre-structured sources', async () => {
 		const sourceId = randomUUID();
 		insertTextSource(sourceId);
 		insertStory(sourceId);
@@ -314,7 +314,7 @@ describe('Spec 86 — Pipeline Step Skipping for Pre-Structured Sources', () => 
 
 		expect(response.status).toBe(202);
 		const body = (await response.json()) as AcceptedResponse;
-		expect(db.runSql(`SELECT type FROM jobs WHERE id = ${sqlLiteral(body.data.job_id)};`)).toBe('enrich');
+		expect(db.runSql(`SELECT type FROM jobs WHERE id = ${sqlLiteral(body.data.job_id)};`)).toBe('pipeline_run');
 		expect(
 			db.runSql(
 				`SELECT COUNT(*) FROM jobs WHERE payload->>'runId' = ${sqlLiteral(body.data.run_id)} AND type = 'segment';`,

@@ -1,7 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, HelpCircle, LogOut, Menu, Plus, RefreshCw } from 'lucide-react';
+import { LogOut, Menu, RefreshCw } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
+import { AddSourcesButton } from '@/components/AddSourcesButton';
 import { IconButton } from '@/components/IconButton';
 import { LanguageSelect, ThemeToggle } from '@/components/PreferenceControls';
 import { SearchInput } from '@/components/SearchInput';
@@ -15,6 +17,15 @@ export function Topbar({ onOpenSidebar }: { onOpenSidebar: () => void }) {
 	const sessionQuery = useSession();
 	const logout = useLogout();
 	const user = sessionQuery.data?.data.user;
+	const [search, setSearch] = useState('');
+
+	function handleSearch(event: FormEvent) {
+		event.preventDefault();
+		const query = search.trim();
+		if (!query) return;
+		navigate(`/search?${new URLSearchParams({ q: query })}`);
+		setSearch('');
+	}
 
 	return (
 		<header className="sticky top-0 z-30 flex h-[var(--topbar-height)] min-w-0 items-center gap-3 overflow-hidden border-b border-border bg-panel/95 px-3 backdrop-blur sm:px-4">
@@ -22,16 +33,15 @@ export function Topbar({ onOpenSidebar }: { onOpenSidebar: () => void }) {
 				<Menu className="size-4" />
 			</IconButton>
 
-			<div className="hidden min-w-0 flex-1 items-center gap-3 md:flex">
-				<SearchInput className="max-w-md" placeholder={t('topbar.searchPlaceholder')} />
-				<button
-					className="field hidden h-9 items-center gap-2 px-3 text-sm text-text-muted transition-colors hover:bg-field-hover lg:inline-flex"
-					type="button"
-				>
-					<span className="font-mono text-xs">{t('common.commandShortcut')}</span>
-					{t('common.command')}
-				</button>
-			</div>
+			<form className="hidden min-w-0 flex-1 md:block" onSubmit={handleSearch}>
+				<SearchInput
+					aria-label={t('topbar.searchPlaceholder')}
+					className="max-w-md"
+					onChange={(event) => setSearch(event.target.value)}
+					placeholder={t('topbar.searchPlaceholder')}
+					value={search}
+				/>
+			</form>
 
 			<div className="ml-auto flex items-center gap-2">
 				<ThemeToggle className="hidden min-[560px]:inline-flex" />
@@ -43,20 +53,13 @@ export function Topbar({ onOpenSidebar }: { onOpenSidebar: () => void }) {
 				>
 					<RefreshCw className="size-4" />
 				</IconButton>
-				<IconButton className="hidden md:inline-flex" label={t('common.notifications')}>
-					<Bell className="size-4" />
-				</IconButton>
-				<IconButton className="hidden sm:inline-flex" label={t('common.help')}>
-					<HelpCircle className="size-4" />
-				</IconButton>
-				<Link
+				<AddSourcesButton
 					className="hidden h-9 items-center gap-2 rounded-md border border-border bg-panel px-3 text-sm text-text transition-colors hover:bg-field sm:inline-flex"
+					disabledClassName="hidden h-9 items-center gap-2 rounded-md border border-border bg-field px-3 text-sm text-text-subtle opacity-70 sm:inline-flex"
 					title={t('topbar.runCreationTitle')}
-					to="/sources/add"
 				>
-					<Plus className="size-4 text-accent" />
 					{t('common.addSources')}
-				</Link>
+				</AddSourcesButton>
 				<button
 					className="hidden h-9 max-w-[220px] items-center gap-2 rounded-md border border-border bg-field px-2 text-sm text-text transition-colors hover:bg-field-hover min-[480px]:flex sm:px-3"
 					disabled={logout.isPending}

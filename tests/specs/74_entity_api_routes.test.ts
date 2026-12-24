@@ -561,7 +561,9 @@ describe('Spec 74 — Entity API Routes', () => {
 			expect.arrayContaining([
 				expect.objectContaining({
 					source_entity_id: fixtures.detailEntityId,
+					source_entity_name: 'Josef Allen Hynek',
 					target_entity_id: fixtures.listLocationId,
+					target_entity_name: 'Area 51',
 					relationship: 'INVESTIGATED_AT',
 					edge_type: 'RELATIONSHIP',
 				}),
@@ -573,6 +575,26 @@ describe('Spec 74 — Entity API Routes', () => {
 				}),
 			]),
 		);
+	});
+
+	it('QA-05b: GET /api/entities/:id/edges withholds names above the reader sensitivity ceiling', async () => {
+		if (!pgAvailable) {
+			return;
+		}
+
+		db.runSql(
+			`UPDATE entities SET sensitivity_level = 'confidential', sensitivity_metadata = jsonb_set(sensitivity_metadata, '{level}', '"confidential"') WHERE id = ${sqlString(fixtures.listLocationId)};`,
+		);
+		const response = await app.request(`http://localhost/api/entities/${fixtures.detailEntityId}/edges`, {
+			headers: { Cookie: seedSession('member'), 'X-Forwarded-For': '203.0.113.15' },
+		});
+		expect(response.status).toBe(200);
+		const body = (await response.json()) as {
+			data: Array<{ target_entity_id: string; target_entity_name: string | null }>;
+		};
+		expect(body.data.find((edge) => edge.target_entity_id === fixtures.listLocationId)).toMatchObject({
+			target_entity_name: null,
+		});
 	});
 
 	it('QA-06: POST /api/entities/merge performs the shipped merge workflow synchronously', async () => {

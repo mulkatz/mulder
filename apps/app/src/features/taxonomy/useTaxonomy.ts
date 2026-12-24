@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiFetch, apiFetchText } from '@/lib/api-client';
 import type { TaxonomyListResponse, TaxonomyStatus } from '@/lib/api-types';
 
@@ -29,17 +29,19 @@ export function useTaxonomyEntries(filters: TaxonomyFilters = {}) {
 	});
 }
 
-export function useTaxonomyExport(entityType?: string) {
-	return useQuery({
-		queryFn: () => {
-			const params = new URLSearchParams();
-			if (entityType) params.set('entity_type', entityType);
-			const query = params.toString();
-			return apiFetchText(`/api/taxonomy/export${query ? `?${query}` : ''}`, {
+export function useDownloadTaxonomy() {
+	return useMutation({
+		mutationFn: async (entityType?: string) => {
+			const query = entityType ? `?${new URLSearchParams({ entity_type: entityType })}` : '';
+			const yaml = await apiFetchText(`/api/taxonomy/export${query}`, {
 				headers: { Accept: 'application/yaml, text/yaml, text/plain' },
 			});
+			const url = URL.createObjectURL(new Blob([yaml], { type: 'application/yaml' }));
+			const link = document.createElement('a');
+			link.href = url;
+			link.download = 'taxonomy.yaml';
+			link.click();
+			URL.revokeObjectURL(url);
 		},
-		queryKey: ['taxonomy', 'export', entityType],
-		staleTime: 60_000,
 	});
 }

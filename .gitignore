@@ -41,3 +41,6 @@ dist/
 *.tsbuildinfo
 .turbo/
 pnpm-debug.log*
+
+# Local prototype (contains a stored login session)
+demo/

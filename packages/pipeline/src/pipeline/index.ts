@@ -46,6 +46,7 @@ import {
 	findStoriesBySourceId,
 	isLayoutSourceType,
 	isPrestructuredSourceType,
+	markPipelineRunRunning,
 	PIPELINE_ERROR_CODES,
 	PIPELINE_STEP_ORDER,
 	PipelineError,
@@ -323,6 +324,27 @@ function sourceHasReachedGraph(source: Source | null, fallbackFinalStep: Pipelin
 	return sourceStatusIndex(source.status) >= sourceStatusIndex('graphed');
 }
 
+function collectGarbageAfterWork(logger: Logger, context: Record<string, unknown>): void {
+	const gc = (globalThis as { gc?: () => void }).gc;
+	if (typeof gc !== 'function') {
+		return;
+	}
+
+	const before = process.memoryUsage();
+	gc();
+	const after = process.memoryUsage();
+	logger.debug(
+		{
+			...context,
+			heapUsedBeforeMb: Math.round(before.heapUsed / 1024 / 1024),
+			heapUsedAfterMb: Math.round(after.heapUsed / 1024 / 1024),
+			rssBeforeMb: Math.round(before.rss / 1024 / 1024),
+			rssAfterMb: Math.round(after.rss / 1024 / 1024),
+		},
+		'pipeline.memory.gc',
+	);
+}
+
 async function markGlobalAnalyzeProcessing(pool: pg.Pool, runId: string, sourceIds: string[]): Promise<void> {
 	for (const sourceId of sourceIds) {
 		await upsertPipelineRunSource(pool, {
@@ -437,7 +459,7 @@ function eligibleStatusesForFirstStep(firstStep: PipelineStepName): SourceStatus
 		case 'embed':
 			return ['enriched', 'segmented', 'extracted'];
 		case 'graph':
-			return ['embedded', 'enriched', 'segmented', 'extracted'];
+			return ['graphed', 'analyzed', 'embedded', 'enriched', 'segmented', 'extracted'];
 		default:
 			return ['ingested'];
 	}
@@ -573,6 +595,7 @@ interface ProcessSourceResult {
 async function processSource(source: Source, ctx: ProcessSourceContext): Promise<ProcessSourceResult> {
 	const sourceLog = createChildLogger(ctx.logger, { sourceId: source.id });
 	let finalStep: PipelineStepName | null = null;
+	let activeStep: PipelineStepName | null = null;
 	let lastError: { message: string; code: string } | null = null;
 	const sourcePlan = getSourcePlan(source, ctx);
 
@@ -611,7 +634,14 @@ async function processSource(source: Source, ctx: ProcessSourceContext): Promise
 		}
 
 		const stepStart = performance.now();
+		activeStep = step;
 		sourceLog.info({ step }, 'pipeline.source.start');
+		await upsertPipelineRunSource(ctx.pool, {
+			runId: ctx.runId,
+			sourceId: currentSource.id,
+			currentStep: step,
+			status: 'processing',
+		});
 
 		try {
 			const stepOutcome = await runStepForSource(step, currentSource, stories, ctx);
@@ -634,6 +664,8 @@ async function processSource(source: Source, ctx: ProcessSourceContext): Promise
 			lastError = { message, code };
 			sourceLog.warn({ step, errorCode: code, errorMessage: message }, 'pipeline.source.step.failed');
 			break;
+		} finally {
+			collectGarbageAfterWork(sourceLog, { step, sourceId: currentSource.id });
 		}
 	}
 
@@ -641,7 +673,7 @@ async function processSource(source: Source, ctx: ProcessSourceContext): Promise
 		await upsertPipelineRunSource(ctx.pool, {
 			runId: ctx.runId,
 			sourceId: currentSource.id,
-			currentStep: finalStep ?? 'ingest',
+			currentStep: activeStep ?? finalStep ?? 'ingest',
 			status: 'failed',
 			errorMessage: lastError.message,
 		});
@@ -684,23 +716,66 @@ async function runStepForSource(
 
 	if (step === 'enrich') {
 		const target = storyStatusIndex('enriched');
+		let failedStoryCount = 0;
+		let partialStoryCount = 0;
+		const failedStoryIds: string[] = [];
 		for (const story of freshStories) {
 			if (storyStatusIndex(story.status) >= target && !force) {
 				continue;
 			}
-			await executeEnrich(
+			const result = await executeEnrich(
 				{ storyId: story.id, force, extractionPipelineRun: ctx.runId },
 				ctx.config,
 				ctx.services,
 				ctx.pool,
 				ctx.logger,
 			);
+			if (result.status === 'failed') {
+				failedStoryCount++;
+				failedStoryIds.push(story.id);
+			} else if (result.status === 'partial') {
+				partialStoryCount++;
+			}
+			collectGarbageAfterWork(ctx.logger, { step, storyId: story.id, sourceId: source.id });
+		}
+		if (failedStoryCount > 0) {
+			await upsertSourceStep(ctx.pool, {
+				sourceId: source.id,
+				stepName: step,
+				status: 'failed',
+				errorMessage: `${failedStoryCount} stories failed during enrich: ${failedStoryIds.join(', ')}`,
+			});
+			throw new PipelineError(
+				`${failedStoryCount} stories failed during enrich`,
+				PIPELINE_ERROR_CODES.PIPELINE_STEP_FAILED,
+				{
+					context: { sourceId: source.id, failedStoryIds },
+				},
+			);
+		}
+		if (partialStoryCount > 0) {
+			await upsertSourceStep(ctx.pool, {
+				sourceId: source.id,
+				stepName: step,
+				status: 'partial',
+				errorMessage: `${partialStoryCount} stories partially enriched`,
+			});
 		}
 		return 'completed';
 	}
 	if (step === 'embed') {
+		const minimum = storyStatusIndex('enriched');
 		const target = storyStatusIndex('embedded');
+		let skippedPrerequisiteCount = 0;
 		for (const story of freshStories) {
+			if (storyStatusIndex(story.status) < minimum) {
+				skippedPrerequisiteCount++;
+				ctx.logger.warn(
+					{ step, storyId: story.id, storyStatus: story.status },
+					'pipeline.story.step.skipped_missing_prerequisite',
+				);
+				continue;
+			}
 			if (storyStatusIndex(story.status) >= target && !force) {
 				continue;
 			}
@@ -711,12 +786,31 @@ async function runStepForSource(
 				ctx.pool,
 				ctx.logger,
 			);
+			collectGarbageAfterWork(ctx.logger, { step, storyId: story.id, sourceId: source.id });
+		}
+		if (skippedPrerequisiteCount > 0) {
+			await upsertSourceStep(ctx.pool, {
+				sourceId: source.id,
+				stepName: step,
+				status: 'partial',
+				errorMessage: `${skippedPrerequisiteCount} stories skipped because enrich did not complete`,
+			});
 		}
 		return 'completed';
 	}
 	if (step === 'graph') {
+		const minimum = storyStatusIndex('embedded');
 		const target = storyStatusIndex('graphed');
+		let skippedPrerequisiteCount = 0;
 		for (const story of freshStories) {
+			if (storyStatusIndex(story.status) < minimum) {
+				skippedPrerequisiteCount++;
+				ctx.logger.warn(
+					{ step, storyId: story.id, storyStatus: story.status },
+					'pipeline.story.step.skipped_missing_prerequisite',
+				);
+				continue;
+			}
 			if (storyStatusIndex(story.status) >= target && !force) {
 				continue;
 			}
@@ -727,6 +821,15 @@ async function runStepForSource(
 				ctx.pool,
 				ctx.logger,
 			);
+			collectGarbageAfterWork(ctx.logger, { step, storyId: story.id, sourceId: source.id });
+		}
+		if (skippedPrerequisiteCount > 0) {
+			await upsertSourceStep(ctx.pool, {
+				sourceId: source.id,
+				stepName: step,
+				status: 'partial',
+				errorMessage: `${skippedPrerequisiteCount} stories skipped because embed did not complete`,
+			});
 		}
 		return 'completed';
 	}
@@ -855,17 +958,22 @@ export async function execute(
 	}
 
 	// 3. Create or reuse the run row.
-	const run = options.runId
-		? await findPipelineRunById(pool, options.runId)
-		: await createPipelineRun(pool, {
-				tag: options.tag ?? null,
-				options: serializeOptions(options),
-			});
-	if (!run) {
-		throw new PipelineError(`Pipeline run not found: ${options.runId}`, PIPELINE_ERROR_CODES.PIPELINE_RUN_NOT_FOUND, {
-			context: { runId: options.runId },
+	const run = await (async () => {
+		if (options.runId) {
+			const reuseRunId = options.runId;
+			const existingRun = await findPipelineRunById(pool, reuseRunId);
+			if (!existingRun) {
+				throw new PipelineError(`Pipeline run not found: ${reuseRunId}`, PIPELINE_ERROR_CODES.PIPELINE_RUN_NOT_FOUND, {
+					context: { runId: reuseRunId },
+				});
+			}
+			return await markPipelineRunRunning(pool, existingRun.id);
+		}
+		return await createPipelineRun(pool, {
+			tag: options.tag ?? null,
+			options: serializeOptions(options),
 		});
-	}
+	})();
 	const runLog = createChildLogger(log, { runId: run.id });
 	runLog.info({ runId: run.id, tag: run.tag, plannedSteps }, 'pipeline.run.start');
 
@@ -895,10 +1003,14 @@ export async function execute(
 
 		// Seed pending rows for all enumerated sources.
 		for (const src of sources) {
+			const sourcePlan = sourcePlans.get(src.id);
+			const pendingStep =
+				sourcePlan?.requestedSteps.find((step) => step !== 'ingest' && !sourcePlan.skippedSteps.includes(step)) ??
+				'ingest';
 			await upsertPipelineRunSource(pool, {
 				runId: run.id,
 				sourceId: src.id,
-				currentStep: 'ingest',
+				currentStep: pendingStep,
 				status: 'pending',
 			});
 		}

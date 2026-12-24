@@ -18,8 +18,9 @@ function buildContradictionsQuery(options: ContradictionOptions = {}) {
 	return `/api/evidence/contradictions?${params.toString()}`;
 }
 
-export function useContradictions(options: ContradictionOptions = {}) {
+export function useContradictions(options: ContradictionOptions = {}, enabled = true) {
 	return useQuery({
+		enabled,
 		queryKey: ['evidence', 'contradictions', options],
 		queryFn: () => apiFetch<ContradictionsResponse>(buildContradictionsQuery(options)),
 	});

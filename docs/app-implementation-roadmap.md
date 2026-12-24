@@ -233,7 +233,6 @@ Purpose: make the app plan match M10-M12 reality.
 Work:
 
 - Update `docs/app-design-strategy.md` and `docs/app-api-integration.md` to reflect M10/M11/M12 as completed backend milestones.
-- Update `apps/app/src/lib/capabilities.ts` so states distinguish "backend exists, app HTTP missing" from "future milestone."
 - Add capability IDs for M11/M12 surfaces: review workflow, translation, credibility, RBAC, similarity, harmonization, temporal patterns, correlations.
 - Keep unavailable routes disabled until their HTTP contracts exist.
 

@@ -16,7 +16,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import type {
 	CompactDocumentQualitySummary,
-	DocumentAiResult,
 	EmailAttachmentSummary,
 	EmailExtractionResult,
 	Logger,
@@ -48,6 +47,7 @@ import {
 	updateSourceStatus,
 	upsertSourceStep,
 } from '@mulder/core';
+import { PDFDocument } from 'pdf-lib';
 import { PDFParse } from 'pdf-parse';
 import type pg from 'pg';
 import { ensureRawDocumentBlob } from '../ingest/raw-blob.js';
@@ -139,6 +139,49 @@ async function appendNativeTextPages(layoutPages: LayoutPage[], pdfBuffer: Buffe
 			text: pageTexts[i],
 		});
 	}
+}
+
+function normalizedTextLength(value: string | undefined): number {
+	return (value ?? '').replace(/\s+/g, ' ').trim().length;
+}
+
+export function backfillSparseDocumentAiPagesFromNative(input: {
+	pages: Array<{ pageNumber: number; text: string; confidence: number; blocks?: LayoutBlock[] }>;
+	nativePageTexts: string[];
+	minNativeChars?: number;
+	maxDocumentAiChars?: number;
+	minNativeToDocumentAiRatio?: number;
+}): number {
+	const minNativeChars = input.minNativeChars ?? 500;
+	const maxDocumentAiChars = input.maxDocumentAiChars ?? 120;
+	const minNativeToDocumentAiRatio = input.minNativeToDocumentAiRatio ?? 4;
+	let replaced = 0;
+
+	for (const page of input.pages) {
+		const nativeText = input.nativePageTexts[page.pageNumber - 1]?.trim() ?? '';
+		const nativeLength = normalizedTextLength(nativeText);
+		if (nativeLength < minNativeChars) continue;
+
+		const documentAiLength = normalizedTextLength(page.text);
+		const sparseByAbsoluteSize = documentAiLength <= maxDocumentAiChars;
+		const sparseByRelativeSize =
+			documentAiLength > 0 && nativeLength / Math.max(1, documentAiLength) >= minNativeToDocumentAiRatio;
+		const emptyDocumentAi = documentAiLength === 0;
+		if (!emptyDocumentAi && !sparseByAbsoluteSize && !sparseByRelativeSize) continue;
+
+		page.text = nativeText;
+		page.confidence = Math.min(page.confidence, 0.55);
+		page.blocks = [
+			{
+				text: nativeText,
+				type: 'native_text_backfill',
+				confidence: page.confidence,
+			},
+		];
+		replaced++;
+	}
+
+	return replaced;
 }
 
 /**
@@ -1871,16 +1914,97 @@ function getNumber(obj: Record<string, unknown>, key: string, fallback: number):
 	return fallback;
 }
 
+function collectTextFields(value: unknown, texts: string[] = []): string[] {
+	if (typeof value === 'string') {
+		const text = value.trim();
+		if (text.length > 0) {
+			texts.push(text);
+		}
+		return texts;
+	}
+	if (Array.isArray(value)) {
+		for (const item of value) {
+			collectTextFields(item, texts);
+		}
+		return texts;
+	}
+	if (!isRecord(value)) return texts;
+	for (const [key, nested] of Object.entries(value)) {
+		if (key === 'text' || key.endsWith('Text')) {
+			collectTextFields(nested, texts);
+		} else if (key.endsWith('Block') || key.endsWith('Blocks') || key === 'cells' || key === 'rows') {
+			collectTextFields(nested, texts);
+		}
+	}
+	return texts;
+}
+
+function parseDocumentLayoutResult(document: Record<string, unknown>, pageNumbers?: number[]): ParsedDocumentAiPage[] {
+	const documentLayout = isRecord(document.documentLayout) ? document.documentLayout : null;
+	const rawBlocks = documentLayout && Array.isArray(documentLayout.blocks) ? documentLayout.blocks : [];
+	if (rawBlocks.length === 0) return [];
+
+	const blocksByPage = new Map<number, LayoutBlock[]>();
+	let maxPage = 0;
+
+	for (const rawBlock of rawBlocks) {
+		if (!isRecord(rawBlock)) continue;
+		const pageSpan = isRecord(rawBlock.pageSpan) ? rawBlock.pageSpan : {};
+		const pageStart = Math.max(1, getNumber(pageSpan, 'pageStart', 1));
+		const pageEnd = Math.max(pageStart, getNumber(pageSpan, 'pageEnd', pageStart));
+		const mappedStart = pageNumbers?.[pageStart - 1] ?? pageStart;
+		const mappedEnd = pageNumbers ? (pageNumbers[pageEnd - 1] ?? mappedStart) : pageEnd;
+		const text = Array.from(new Set(collectTextFields(rawBlock)))
+			.join('\n')
+			.trim();
+		if (text.length === 0) continue;
+
+		for (let pageNumber = mappedStart; pageNumber <= mappedEnd; pageNumber += 1) {
+			const blocks = blocksByPage.get(pageNumber) ?? [];
+			blocks.push({
+				text,
+				type: 'paragraph',
+				confidence: 0.8,
+			});
+			blocksByPage.set(pageNumber, blocks);
+			maxPage = Math.max(maxPage, pageNumber);
+		}
+	}
+
+	if (blocksByPage.size === 0) return [];
+
+	const outputPageNumbers =
+		pageNumbers && pageNumbers.length > 0 ? pageNumbers : Array.from({ length: maxPage }, (_, index) => index + 1);
+
+	return outputPageNumbers
+		.map((pageNumber) => {
+			const blocks = blocksByPage.get(pageNumber) ?? [];
+			return {
+				pageNumber,
+				text: blocks.map((block) => block.text).join('\n'),
+				confidence: blocks.length > 0 ? 0.8 : 0.5,
+				blocks,
+			};
+		})
+		.filter((page) => page.text.trim().length > 0 || pageNumbers);
+}
+
 /**
  * Parses a Document AI result into per-page extraction data.
  * Extracts text, confidence, and block-level bounding boxes from the raw JSON.
  */
-function parseDocumentAiResult(document: Record<string, unknown>): ParsedDocumentAiPage[] {
+export function parseDocumentAiResult(
+	document: Record<string, unknown>,
+	pageNumbers?: number[],
+): ParsedDocumentAiPage[] {
 	const pages: ParsedDocumentAiPage[] = [];
 
 	// Document AI response has a 'pages' array and a top-level 'text' field
 	const docText = typeof document.text === 'string' ? document.text : '';
 	const rawPages = Array.isArray(document.pages) ? document.pages : [];
+	if (rawPages.length === 0 && isRecord(document.documentLayout)) {
+		return parseDocumentLayoutResult(document, pageNumbers);
+	}
 
 	for (let i = 0; i < rawPages.length; i++) {
 		const rawPage = isRecord(rawPages[i]) ? rawPages[i] : {};
@@ -1954,7 +2078,7 @@ function parseDocumentAiResult(document: Record<string, unknown>): ParsedDocumen
 		const pageText = blocks.length > 0 ? blocks.map((b) => b.text).join('\n') : '';
 
 		pages.push({
-			pageNumber: i + 1,
+			pageNumber: pageNumbers?.[i] ?? getNumber(rawPage, 'pageNumber', i + 1),
 			text: pageText,
 			confidence: pageConfidence,
 			blocks,
@@ -1962,6 +2086,126 @@ function parseDocumentAiResult(document: Record<string, unknown>): ParsedDocumen
 	}
 
 	return pages;
+}
+
+export function buildPageBatches(pageCount: number, maxPagesPerBatch: number): number[][] {
+	if (pageCount <= 0) return [];
+	const batchSize = Math.max(1, maxPagesPerBatch);
+	const batches: number[][] = [];
+	for (let page = 1; page <= pageCount; page += batchSize) {
+		const batch: number[] = [];
+		for (let current = page; current <= Math.min(page + batchSize - 1, pageCount); current += 1) {
+			batch.push(current);
+		}
+		batches.push(batch);
+	}
+	return batches;
+}
+
+export async function extractPdfPageBatch(sourceBuffer: Buffer, pages: number[]): Promise<Buffer> {
+	const sourcePdf = await PDFDocument.load(sourceBuffer);
+	const targetPdf = await PDFDocument.create();
+	const pageIndexes = pages.map((page) => page - 1);
+	const copiedPages = await targetPdf.copyPages(sourcePdf, pageIndexes);
+	for (const page of copiedPages) {
+		targetPdf.addPage(page);
+	}
+	return Buffer.from(await targetPdf.save());
+}
+
+export function canFallbackToNativeAfterEmptyDocumentAi(input: {
+	sourceType: string;
+	hasNativeText: boolean;
+	nativeTextRatio: number;
+	nativeTextThreshold: number;
+	latestRecommendedPath: string | null;
+	preferDocumentAiForUncertainPdf: boolean;
+}): boolean {
+	if (input.sourceType !== 'pdf' || !input.hasNativeText || input.nativeTextRatio < input.nativeTextThreshold) {
+		return false;
+	}
+	if (input.latestRecommendedPath === 'standard') {
+		return true;
+	}
+	return !input.latestRecommendedPath && !input.preferDocumentAiForUncertainPdf;
+}
+
+async function processPdfWithDocumentAiBatches(input: {
+	sourceBuffer: Buffer;
+	sourceId: string;
+	sourcePageCount: number | null;
+	sourceMediaType: string;
+	maxPagesPerRequest: number;
+	services: Services;
+	logger: Logger;
+}): Promise<{
+	parsedPages: ParsedDocumentAiPage[];
+	pageImages: Buffer[];
+	documentAiRaw: Record<string, unknown>;
+}> {
+	const pageCount = input.sourcePageCount ?? 0;
+	const shouldBatch = pageCount > input.maxPagesPerRequest;
+	if (!shouldBatch) {
+		const result = await input.services.documentAi.processDocument(
+			input.sourceBuffer,
+			input.sourceId,
+			input.sourceMediaType,
+		);
+		return {
+			parsedPages: parseDocumentAiResult(result.document),
+			pageImages: result.pageImages,
+			documentAiRaw: result.document,
+		};
+	}
+
+	const batches = buildPageBatches(pageCount, input.maxPagesPerRequest);
+	const parsedPages: ParsedDocumentAiPage[] = [];
+	const pageImages: Buffer[] = [];
+	const rawBatches: Array<{ page_start: number; page_end: number; document: Record<string, unknown> }> = [];
+
+	input.logger.info(
+		{
+			sourceId: input.sourceId,
+			pageCount,
+			batches: batches.length,
+			maxPagesPerRequest: input.maxPagesPerRequest,
+		},
+		'Document AI extraction using split page batches',
+	);
+
+	for (const pages of batches) {
+		const batchBuffer = await extractPdfPageBatch(input.sourceBuffer, pages);
+		const result = await input.services.documentAi.processDocument(batchBuffer, input.sourceId, input.sourceMediaType);
+		const batchParsedPages = parseDocumentAiResult(result.document, pages);
+		parsedPages.push(...batchParsedPages);
+		pageImages.push(...result.pageImages);
+		rawBatches.push({
+			page_start: pages[0] ?? 1,
+			page_end: pages[pages.length - 1] ?? 1,
+			document: result.document,
+		});
+		input.logger.info(
+			{
+				sourceId: input.sourceId,
+				pageStart: pages[0],
+				pageEnd: pages[pages.length - 1],
+				parsedPages: batchParsedPages.length,
+				pageImages: result.pageImages.length,
+			},
+			'Document AI page batch completed',
+		);
+	}
+
+	return {
+		parsedPages: parsedPages.sort((left, right) => left.pageNumber - right.pageNumber),
+		pageImages,
+		documentAiRaw: {
+			batched: true,
+			page_count: pageCount,
+			max_pages_per_request: input.maxPagesPerRequest,
+			batches: rawBatches,
+		},
+	};
 }
 
 // ────────────────────────────────────────────────────────────
@@ -2502,9 +2746,30 @@ export async function execute(
 			// ── Path B: Document AI ───────────────────────────
 			primaryMethod = 'document_ai';
 
-			let docAiResult: DocumentAiResult;
+			let docAiResult: {
+				parsedPages: ParsedDocumentAiPage[];
+				pageImages: Buffer[];
+				documentAiRaw: Record<string, unknown>;
+			};
 			try {
-				docAiResult = await services.documentAi.processDocument(sourceBuffer, input.sourceId, sourceMediaType);
+				if (source.sourceType === 'pdf') {
+					docAiResult = await processPdfWithDocumentAiBatches({
+						sourceBuffer,
+						sourceId: input.sourceId,
+						sourcePageCount: source.pageCount,
+						sourceMediaType,
+						maxPagesPerRequest: config.extraction.document_ai_max_pages_per_request,
+						services,
+						logger: log,
+					});
+				} else {
+					const result = await services.documentAi.processDocument(sourceBuffer, input.sourceId, sourceMediaType);
+					docAiResult = {
+						parsedPages: parseDocumentAiResult(result.document),
+						pageImages: result.pageImages,
+						documentAiRaw: result.document,
+					};
+				}
 			} catch (cause: unknown) {
 				throw new ExtractError(
 					`Document AI processing failed for source ${input.sourceId}`,
@@ -2513,8 +2778,26 @@ export async function execute(
 				);
 			}
 
-			documentAiRaw = docAiResult.document;
+			documentAiRaw = docAiResult.documentAiRaw;
 			pageImages = docAiResult.pageImages;
+			if (source.sourceType === 'pdf' && pageImages.length < (source.pageCount ?? 0)) {
+				try {
+					const renderedPageImages = await renderPageImages(sourceBuffer, log);
+					if (renderedPageImages.length > pageImages.length) {
+						pageImages = renderedPageImages;
+						log.info(
+							{
+								sourceId: input.sourceId,
+								pageImages: pageImages.length,
+								documentAiPageImages: docAiResult.pageImages.length,
+							},
+							'Rendered local PDF page images for Document AI fallback',
+						);
+					}
+				} catch (cause: unknown) {
+					log.warn({ err: cause }, 'Local PDF page image rendering failed after Document AI extraction');
+				}
+			}
 			if (source.sourceType === 'image' && pageImages.length === 0) {
 				const imagePage = await renderImagePageImage(sourceBuffer, sourceMediaType, log);
 				if (imagePage) {
@@ -2523,7 +2806,7 @@ export async function execute(
 			}
 
 			// Parse the Document AI result into per-page data
-			const parsedPages = parseDocumentAiResult(docAiResult.document);
+			const parsedPages = docAiResult.parsedPages;
 			if (source.sourceType === 'image' && parsedPages.length === 0) {
 				parsedPages.push({
 					pageNumber: 1,
@@ -2534,7 +2817,16 @@ export async function execute(
 			}
 
 			const canFallbackToNative =
-				source.sourceType === 'pdf' && source.hasNativeText && nativeTextRatio >= threshold && parsedPages.length === 0;
+				parsedPages.length === 0 &&
+				canFallbackToNativeAfterEmptyDocumentAi({
+					sourceType: source.sourceType,
+					hasNativeText: source.hasNativeText,
+					nativeTextRatio,
+					nativeTextThreshold: threshold,
+					latestRecommendedPath: latestQuality?.recommendedPath ?? null,
+					preferDocumentAiForUncertainPdf:
+						config.document_quality.extraction_routing.prefer_document_ai_for_uncertain_pdf,
+				});
 
 			if (canFallbackToNative) {
 				log.warn(
@@ -2550,6 +2842,21 @@ export async function execute(
 					log.warn({ err: cause }, 'Page image rendering failed — continuing without images');
 				}
 			} else {
+				if (parsedPages.length === 0) {
+					throw new ExtractError(
+						`Document AI returned no pages for source ${input.sourceId}`,
+						EXTRACT_ERROR_CODES.EXTRACT_DOCUMENT_AI_FAILED,
+						{
+							context: {
+								sourceId: input.sourceId,
+								qualityPath: latestQuality?.recommendedPath ?? null,
+								nativeTextRatio,
+								pagesWithTextRatio,
+								languageConfidence,
+							},
+						},
+					);
+				}
 				for (const parsed of parsedPages) {
 					layoutPages.push({
 						pageNumber: parsed.pageNumber,
@@ -2558,6 +2865,28 @@ export async function execute(
 						text: parsed.text,
 						blocks: parsed.blocks,
 					});
+				}
+
+				if (source.sourceType === 'pdf' && source.hasNativeText) {
+					try {
+						const nativePageTexts = await extractNativeText(sourceBuffer, log);
+						const backfilledPages = backfillSparseDocumentAiPagesFromNative({
+							pages: layoutPages,
+							nativePageTexts,
+						});
+						if (backfilledPages > 0) {
+							log.warn(
+								{
+									sourceId: input.sourceId,
+									backfilledPages,
+									pageCount: layoutPages.length,
+								},
+								'Document AI page text was sparse; backfilled pages from embedded PDF text',
+							);
+						}
+					} catch (cause: unknown) {
+						log.warn({ err: cause, sourceId: input.sourceId }, 'Native text backfill after Document AI failed');
+					}
 				}
 
 				// Run Gemini Vision fallback on low-confidence pages
