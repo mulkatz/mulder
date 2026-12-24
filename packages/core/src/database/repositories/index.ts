@@ -506,6 +506,7 @@ export type {
 export {
 	findSourceDeletionForSource,
 	listAuditEventsForSource,
+	listDeletedSources,
 	listSourceDeletions,
 	planSourcePurge,
 	purgeSource,
@@ -514,6 +515,7 @@ export {
 } from './source-rollback.repository.js';
 export type {
 	AuditLogEvent,
+	DeletedSource,
 	PurgeSourceInput,
 	RestoreSourceInput,
 	SoftDeleteSourceInput,

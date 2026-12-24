@@ -238,6 +238,23 @@ export const SourceDeletionSchema = z.object({
 	updated_at: z.string(),
 });
 
+export const SourceDeletionListQuerySchema = z.object({
+	limit: z.coerce.number().int().positive().max(100).default(25),
+	offset: z.coerce.number().int().nonnegative().default(0),
+});
+
+export const SourceDeletionListResponseSchema = z.object({
+	data: z.array(SourceDeletionSchema.extend({ filename: z.string(), can_restore: z.boolean() })),
+	meta: z.object({
+		count: z.number().int().nonnegative(),
+		limit: z.number().int().positive(),
+		offset: z.number().int().nonnegative(),
+	}),
+});
+
+export type SourceDeletionListQuery = z.infer<typeof SourceDeletionListQuerySchema>;
+export type SourceDeletionListResponse = z.infer<typeof SourceDeletionListResponseSchema>;
+
 export const SourcePurgeSubsystemCountSchema = z.object({
 	subsystem: z.string(),
 	exclusive: z.number().int().nonnegative(),

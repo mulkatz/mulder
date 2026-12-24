@@ -12,6 +12,7 @@ import { SearchInput } from '@/components/SearchInput';
 import { StateNotice } from '@/components/StateNotice';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Toolbar } from '@/components/Toolbar';
+import { useIsOperator } from '@/features/auth/roles';
 import { useDocumentObservability } from '@/features/documents/useDocumentObservability';
 import { useDocumentStories } from '@/features/documents/useDocumentStories';
 import { useDocuments } from '@/features/documents/useDocuments';
@@ -284,6 +285,7 @@ function SelectedSourceInspector({ source }: { source?: DocumentRecord }) {
 
 export function SourcesPage() {
 	const { t, i18n } = useTranslation();
+	const isOperator = useIsOperator();
 	const [query, setQuery] = useState('');
 	const [status, setStatus] = useState<SourceStatus | 'all'>('all');
 	const [offset, setOffset] = useState(0);
@@ -330,12 +332,19 @@ export function SourcesPage() {
 		<>
 			<PageHeader
 				actions={
-					<AddSourcesButton
-						className="inline-flex h-9 items-center gap-2 rounded-md border border-border bg-panel px-3 text-sm font-medium text-text transition-colors hover:bg-field"
-						title={t('sources.addSourcesTitle')}
-					>
-						{t('common.addSources')}
-					</AddSourcesButton>
+					<>
+						{isOperator ? (
+							<Link className="text-sm text-text-muted hover:text-text hover:underline" to="/sources/deleted">
+								{t('deletedSources.title')}
+							</Link>
+						) : null}
+						<AddSourcesButton
+							className="inline-flex h-9 items-center gap-2 rounded-md border border-border bg-panel px-3 text-sm font-medium text-text transition-colors hover:bg-field"
+							title={t('sources.addSourcesTitle')}
+						>
+							{t('common.addSources')}
+						</AddSourcesButton>
+					</>
 				}
 				description={t('sources.description')}
 				eyebrow={t('sources.eyebrow')}

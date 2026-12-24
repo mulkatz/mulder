@@ -202,6 +202,7 @@ try {
 		'/review',
 		'/sources',
 		'/sources/add',
+		'/sources/deleted',
 		'/collections',
 		'/claims',
 		'/evidence',

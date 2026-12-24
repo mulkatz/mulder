@@ -1,5 +1,11 @@
 import type { Context } from 'hono';
-import { deleteDocument, getDocumentPurgePlan, purgeDocument, restoreDocument } from '../lib/document-actions.js';
+import {
+	deleteDocument,
+	getDocumentPurgePlan,
+	listSourceDeletions,
+	purgeDocument,
+	restoreDocument,
+} from '../lib/document-actions.js';
 import {
 	getDocumentDetail,
 	getDocumentObservability,
@@ -22,6 +28,8 @@ import {
 	DocumentParamsSchema,
 	DocumentPurgeRequestSchema,
 	DocumentStoriesResponseSchema,
+	SourceDeletionListQuerySchema,
+	SourceDeletionListResponseSchema,
 } from './documents.schemas.js';
 import {
 	type ApiApp,
@@ -273,6 +281,28 @@ export function registerDocumentRoutes(app: ApiApp): void {
 			const input = DocumentActionRequestSchema.parse(await readJsonBody(c));
 			const response = await deleteDocument(id, input, readRequestLogger(c), readRouteOptions(c));
 			DocumentActionResponseSchema.parse(response);
+			return c.json(response, 200);
+		},
+	);
+
+	registerOpenApiRoute(
+		app,
+		{
+			method: 'get',
+			path: '/api/source-deletions',
+			operationId: 'listSourceDeletions',
+			tags: ['Documents'],
+			security: AUTH_SECURITY,
+			request: { query: SourceDeletionListQuerySchema },
+			responses: {
+				200: jsonResponse(SourceDeletionListResponseSchema, 'Soft-deleted sources'),
+				...COMMON_ERROR_RESPONSES,
+			},
+		},
+		async (c) => {
+			const query = SourceDeletionListQuerySchema.parse(c.req.query());
+			const response = await listSourceDeletions(query, readRouteOptions(c));
+			SourceDeletionListResponseSchema.parse(response);
 			return c.json(response, 200);
 		},
 	);

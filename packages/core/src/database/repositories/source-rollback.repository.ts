@@ -11,6 +11,7 @@ import {
 } from './review-workflow.repository.js';
 import type {
 	AuditLogEvent,
+	DeletedSource,
 	PurgeSourceInput,
 	RestoreSourceInput,
 	SoftDeleteSourceInput,
@@ -360,6 +361,31 @@ export async function listSourceDeletions(
 		[...params, limit, offset],
 	);
 	return result.rows.map(mapSourceDeletionRow);
+}
+
+/** Lists sources that are currently soft-deleted, newest deletion first. */
+export async function listDeletedSources(
+	pool: Queryable,
+	options: { limit: number; offset: number },
+): Promise<{ sources: DeletedSource[]; count: number }> {
+	const [rows, count] = await Promise.all([
+		pool.query<SourceDeletionRow & { filename: string }>(
+			`
+				SELECT d.*, s.filename
+				FROM source_deletions d
+				JOIN sources s ON s.id = d.source_id
+				WHERE d.status = 'soft_deleted'
+				ORDER BY d.deleted_at DESC, d.id
+				LIMIT $1 OFFSET $2
+			`,
+			[options.limit, options.offset],
+		),
+		pool.query<{ count: number }>("SELECT COUNT(*)::int AS count FROM source_deletions WHERE status = 'soft_deleted'"),
+	]);
+	return {
+		sources: rows.rows.map((row) => ({ ...mapSourceDeletionRow(row), filename: row.filename })),
+		count: count.rows[0]?.count ?? 0,
+	};
 }
 
 export async function listAuditEventsForSource(

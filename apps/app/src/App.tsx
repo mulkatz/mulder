@@ -19,6 +19,9 @@ const ClustersPage = lazy(() => import('@/pages/Clusters').then((module) => ({ d
 const CollectionsPage = lazy(() =>
 	import('@/pages/Collections').then((module) => ({ default: module.CollectionsPage })),
 );
+const DeletedSourcesPage = lazy(() =>
+	import('@/pages/DeletedSources').then((module) => ({ default: module.DeletedSourcesPage })),
+);
 const DiscoveryPage = lazy(() => import('@/pages/Discovery').then((module) => ({ default: module.DiscoveryPage })));
 const ContradictionsPage = lazy(() =>
 	import('@/pages/Contradictions').then((module) => ({ default: module.ContradictionsPage })),
@@ -161,6 +164,7 @@ function AppRoutes() {
 						<Route path="/admin/members" element={withPageTransition(<MembersAccessPage />, location.pathname)} />
 						<Route path="/sources" element={withPageTransition(<SourcesPage />, location.pathname)} />
 						<Route path="/sources/add" element={withPageTransition(<AddSourcesPage />, location.pathname)} />
+						<Route path="/sources/deleted" element={withPageTransition(<DeletedSourcesPage />, location.pathname)} />
 						<Route path="/sources/:sourceId" element={withPageTransition(<SourceReaderPage />, location.pathname)} />
 					</Route>
 				</Route>

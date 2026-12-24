@@ -5,6 +5,7 @@ import {
 	DatabaseError,
 	getQueryPool,
 	type Logger,
+	listDeletedSources,
 	loadConfig,
 	type MulderConfig,
 	planSourcePurge,
@@ -18,7 +19,11 @@ import {
 } from '@mulder/core';
 import type pg from 'pg';
 import type { AuthPrincipal } from '../middleware/auth.js';
-import type { DocumentActionResponse } from '../routes/documents.schemas.js';
+import type {
+	DocumentActionResponse,
+	SourceDeletionListQuery,
+	SourceDeletionListResponse,
+} from '../routes/documents.schemas.js';
 import { actorIdForPrincipal, assertOperatorPrincipal } from './api-runtime.js';
 
 interface DocumentActionContext {
@@ -106,6 +111,24 @@ function mapPurgeEffects(effects: SourcePurgeEffects): Record<string, number> {
 
 function assertCanManageDocument(options?: RouteAccessOptions): void {
 	assertOperatorPrincipal(options?.authPrincipal, 'document actions');
+}
+
+export async function listSourceDeletions(
+	query: SourceDeletionListQuery,
+	options?: RouteAccessOptions,
+): Promise<SourceDeletionListResponse> {
+	assertCanManageDocument(options);
+	const { pool } = resolveContext();
+	const { sources, count } = await listDeletedSources(pool, query);
+	const now = Date.now();
+	return {
+		data: sources.map((source) => ({
+			...mapSourceDeletion(source),
+			filename: source.filename,
+			can_restore: source.undoDeadline.getTime() >= now,
+		})),
+		meta: { count, limit: query.limit, offset: query.offset },
+	};
 }
 
 export async function deleteDocument(

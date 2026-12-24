@@ -276,6 +276,16 @@ export interface SourceDeletionRecord {
 	updated_at: string;
 }
 
+export interface DeletedSourceRecord extends SourceDeletionRecord {
+	filename: string;
+	can_restore: boolean;
+}
+
+export interface SourceDeletionListResponse {
+	data: DeletedSourceRecord[];
+	meta: PageMeta;
+}
+
 export interface SourcePurgeSubsystemCount {
 	subsystem: string;
 	exclusive: number;

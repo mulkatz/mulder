@@ -65,6 +65,7 @@ This list is based on `apps/api/src/routes/*` and `apps/api/src/app.ts`.
 | Documents | `GET` | `/api/documents/:id/pages/:num` | HTTP ready for page image stream. |
 | Documents | `GET` | `/api/documents/:id/stories` | HTTP ready for document-scoped stories. |
 | Documents | `GET` | `/api/documents/:id/observability` | HTTP ready for secondary processing background. |
+| Documents | `GET` | `/api/source-deletions` | HTTP ready for the list of deleted sources. Owners and admins only. |
 | Source Quality | `GET` | `/api/documents/:id/quality` | HTTP ready for document-quality assessment history and latest assessment. |
 | Source Credibility | `GET` | `/api/documents/:id/credibility` | HTTP ready for source credibility profile detail when available. |
 | Source Credibility | `GET` | `/api/source-credibility` | HTTP ready for credibility profile lists. |
@@ -124,7 +125,7 @@ This list is based on `apps/api/src/routes/*` and `apps/api/src/app.ts`.
 | Stories | Story repository exists. | `GET /api/documents/:id/stories` is mounted. | Reader story pane active. | Global story list/detail routes are missing. |
 | Processing background | Pipeline/job/source observability exists. | `GET /api/documents/:id/observability` is mounted. | Secondary reader panel active. | Keep secondary; do not let it become the product center. |
 | Collections/archive | `collection` CLI and repository exist. | Collection list/create/detail/patch routes are mounted. | List, create and edit active at `/collections`. | Need Archives API before archive-linked collections become a product workflow. |
-| Source rollback/restore/purge | `source rollback/restore/purge` CLI and repository exist. | Delete, restore, purge-plan and purge routes are mounted. | Delete, restore and purge active in the reader for owners and admins. | A deleted source can only be restored or purged from the page that deleted it; needs a list of deleted sources. |
+| Source rollback/restore/purge | `source rollback/restore/purge` CLI and repository exist. | Delete, restore, purge-plan and purge routes are mounted. | Delete, restore and purge active in the reader and in `/sources/deleted` for owners and admins. | Good enough for v1. |
 | URL lifecycle/refetch | `url status/refetch` CLI and repository exist. | No URL lifecycle routes. | Not active. | Needed before URL source management becomes product UI. |
 
 ### Search And Retrieval

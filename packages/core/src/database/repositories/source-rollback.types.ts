@@ -16,6 +16,10 @@ export interface SourceDeletion {
 	updatedAt: Date;
 }
 
+export interface DeletedSource extends SourceDeletion {
+	filename: string;
+}
+
 export interface AuditLogEvent {
 	id: string;
 	eventType: string;
