@@ -78,6 +78,7 @@ export interface StatusResponse {
 
 export interface RuntimeConfigResponse {
 	data: {
+		analysis_enabled: boolean;
 		entity_types: string[];
 		translation: {
 			enabled: boolean;

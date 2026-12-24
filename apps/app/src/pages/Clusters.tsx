@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { AnalysisButton } from '@/components/AnalysisButton';
 import { FilterSelect } from '@/components/FilterSelect';
 import { InspectorPanel } from '@/components/InspectorPanel';
 import { PageHeader } from '@/components/PageHeader';
@@ -32,6 +33,7 @@ export function ClustersPage() {
 	return (
 		<>
 			<PageHeader
+				actions={<AnalysisButton />}
 				description={t('clusters.description')}
 				eyebrow={t('navigation.findings')}
 				title={t('navigation.clustersAndTimelines')}

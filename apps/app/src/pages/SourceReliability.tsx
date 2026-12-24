@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { AnalysisButton } from '@/components/AnalysisButton';
 import { DataTable } from '@/components/DataTable';
 import { FilterSelect } from '@/components/FilterSelect';
 import { PageHeader } from '@/components/PageHeader';
@@ -22,6 +23,7 @@ export function SourceReliabilityPage() {
 	return (
 		<>
 			<PageHeader
+				actions={<AnalysisButton />}
 				description={t('reliability.description')}
 				eyebrow={t('navigation.findings')}
 				title={t('navigation.sourceReliability')}

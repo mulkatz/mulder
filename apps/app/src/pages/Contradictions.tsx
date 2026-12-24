@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { AnalysisButton } from '@/components/AnalysisButton';
 import { PageHeader } from '@/components/PageHeader';
 import { Pagination } from '@/components/Pagination';
 import { QueryNotice } from '@/components/QueryNotice';
@@ -96,6 +97,7 @@ export function ContradictionsPage() {
 	return (
 		<>
 			<PageHeader
+				actions={<AnalysisButton />}
 				description={t('contradictions.description')}
 				eyebrow={t('navigation.findings')}
 				title={t('navigation.contradictions')}

@@ -108,7 +108,7 @@ This list is based on `apps/api/src/routes/*` and `apps/api/src/app.ts`.
 | Capability | CLI/core status | HTTP status | App status | Gap |
 | --- | --- | --- | --- | --- |
 | Workspace pulse | `status` CLI and status repositories exist. | `GET /api/status` is mounted. | Active on Research Desk. | Needs richer product usage/cost/health model later. |
-| Review queue | M11 review workflow repository exists. | Review queue/artifact/event/action routes are mounted. | Disabled until Review Queue UI slice. | Need content-first UI, EN/DE copy, and empty/error/forbidden states before activation. |
+| Review queue | M11 review workflow repository exists. | Review queue/artifact/event/action routes are mounted. | Active at `/review`; members read, owners and admins decide. | Similar-case, taxonomy-mapping and agent artifacts have no pending queue yet. |
 | Watchlist | No clear stable product contract found. | No route. | Disabled. | Define product object before implementing. |
 | Research agent | Future product decision. | No route. | Disabled. | Needs agent safety, permissions, audit, and external-query gating. |
 
@@ -123,39 +123,39 @@ This list is based on `apps/api/src/routes/*` and `apps/api/src/app.ts`.
 | Layout/pages | Extract/page image data exists. | Layout/pages/page image routes are mounted. | Reader uses layout as supporting original text. | Good enough for now. |
 | Stories | Story repository exists. | `GET /api/documents/:id/stories` is mounted. | Reader story pane active. | Global story list/detail routes are missing. |
 | Processing background | Pipeline/job/source observability exists. | `GET /api/documents/:id/observability` is mounted. | Secondary reader panel active. | Keep secondary; do not let it become the product center. |
-| Collections/archive | `collection` CLI and repository exist. | Collection list/create/detail/patch routes are mounted. | Archive disabled; collection hooks prepared. | Need Archives API before archive-linked collections become a product workflow. |
-| Source rollback/restore/purge | `source rollback/restore/purge` CLI and repository exist. | No source recovery HTTP routes beyond pipeline retry. | Recovery disabled/partial. | Need admin-safe recovery contracts with permissions and audit. |
+| Collections/archive | `collection` CLI and repository exist. | Collection list/create/detail/patch routes are mounted. | List, create and edit active at `/collections`. | Need Archives API before archive-linked collections become a product workflow. |
+| Source rollback/restore/purge | `source rollback/restore/purge` CLI and repository exist. | Delete, restore, purge-plan and purge routes are mounted. | Delete, restore and purge active in the reader for owners and admins. | A deleted source can only be restored or purged from the page that deleted it; needs a list of deleted sources. |
 | URL lifecycle/refetch | `url status/refetch` CLI and repository exist. | No URL lifecycle routes. | Not active. | Needed before URL source management becomes product UI. |
 
 ### Search And Retrieval
 
 | Capability | CLI/core status | HTTP status | App status | Gap |
 | --- | --- | --- | --- | --- |
-| Hybrid search | `query` CLI and retrieval pipeline exist. | `POST /api/search` is mounted. | Search route disabled/pending. | UI should activate after reader destinations are strong. |
+| Hybrid search | `query` CLI and retrieval pipeline exist. | `POST /api/search` is mounted. | Active at `/search` and in the top bar. | None for v1. |
 | Retrieval trace | Search response can expose trace-style data. | Present through search route where response includes it. | Not yet productized. | Keep behind disclosure; do not make retrieval mechanics primary. |
-| Result landing | Reader routes exist. | Source/story reader routes exist in app, but API search needs stable links/ids. | Pending. | Search UI should link to `/sources/:id` and story context. |
+| Result landing | Reader routes exist. | Source/story reader routes exist in app, but API search needs stable links/ids. | Results open `/sources/:id?story=<id>`. | Passage-level anchors need stable text offsets. |
 
 ### Findings, Claims, Evidence, And Trust
 
 | Capability | CLI/core status | HTTP status | App status | Gap |
 | --- | --- | --- | --- | --- |
 | Evidence summary | Analyze/evidence repositories exist. | `GET /api/evidence/summary` is mounted. | Active in Research Desk/Evidence. | Good high-level surface. |
-| Contradictions | Analyze conflict/contradiction logic exists. M11 conflict nodes also exist. | `GET /api/evidence/contradictions` is mounted. | Active but limited. | Need M11 conflict-node/review contracts for richer workflow. |
-| Source reliability | Evidence/source reliability and M11 credibility profile work exist. | `GET /api/evidence/reliability/sources`, `GET /api/documents/:id/credibility`, and `GET /api/source-credibility` are mounted. | Partial. | Need Source Quality/reader trust UI before broad activation. |
-| Evidence chains | Evidence-chain repository exists. | `GET /api/evidence/chains` is mounted. | Future drilldown. | Need reader/story anchors before deep UI. |
-| Spatio-temporal clusters | M6/M12 cluster data exists. | `GET /api/evidence/clusters` is mounted. | Future drilldown. | Need caveats and source/story links for research UI. |
-| First-class claims/assertions | M10 `knowledge_assertions` repository exists. | Claim list/detail/source/story routes are mounted. | Claims & Evidence stays partial. | Need review/status UI and stable text offsets before passage-click anchors. |
+| Contradictions | Analyze conflict/contradiction logic exists. M11 conflict nodes also exist. | `GET /api/evidence/contradictions` is mounted. | Active at `/evidence` for owners and admins. | None for v1; the analysis run that resolves them starts from the page. |
+| Source reliability | Evidence/source reliability and M11 credibility profile work exist. | `GET /api/evidence/reliability/sources`, `GET /api/documents/:id/credibility`, and `GET /api/source-credibility` are mounted. | Active at `/evidence/reliability`; quality and credibility shown in the reader. | Scores appear only after an analysis run, started from the page or with `mulder analyze`. |
+| Evidence chains | Evidence-chain repository exists. | `GET /api/evidence/chains` is mounted. | Active at `/evidence/chains`. | Chains appear only after an analysis run, started from the page or with `mulder analyze`. |
+| Spatio-temporal clusters | M6/M12 cluster data exists. | `GET /api/evidence/clusters` is mounted. | Active at `/evidence/clusters`. | Clusters appear only after an analysis run, started from the page or with `mulder analyze`. |
+| First-class claims/assertions | M10 `knowledge_assertions` repository exists. | Claim list/detail/source/story routes are mounted. | Active at `/claims`. | Need stable text offsets before passage-click anchors. |
 | Citation/claim anchors | Assertions exist, but offsets are not exposed as stable reader anchors. | No anchor fields/routes. | Not implemented. | Do not show clickable claim spans until offsets exist. |
 
 ### Knowledge Base
 
 | Capability | CLI/core status | HTTP status | App status | Gap |
 | --- | --- | --- | --- | --- |
-| Entities | `entity list/show/merge/aliases` CLI and repositories exist. | Entity list/detail/edges/merge routes exist. | Entity routes mostly disabled until product UI slice. | Alias add/remove is CLI-only; product UI needs review/permissions. |
-| Relationships | Edge repository and graph step exist. | Entity-local edges route exists. | Partial. | Need aggregate/batched graph read model for Knowledge Map. |
+| Entities | `entity list/show/merge/aliases` CLI and repositories exist. | Entity list/detail/edges/merge routes exist. | List, detail, similar entities and merge active at `/entities`. | Alias add/remove is CLI-only. |
+| Relationships | Edge repository and graph step exist. | Entity-local edges route exists. | Active per entity. | Need aggregate/batched graph read model for Knowledge Map. |
 | Knowledge Map | Graph step and repositories exist. | No graph aggregate route. | Disabled. | Need scoped graph query/read model with pagination/limits. |
-| Claim Registry | Knowledge assertions exist. | Claim list/detail/source/story routes are mounted. | Disabled until Knowledge Base UI slice. | Need registry UI and offsets/citation anchors later. |
-| Taxonomy | `taxonomy bootstrap/re-bootstrap/show/export/curate/merge` CLI and taxonomy repository exist. | Taxonomy list and YAML export routes are mounted. | Disabled until Knowledge Base UI slice. | Bootstrap/merge/re-bootstrap remain CLI/operator-only until browser curation is designed. |
+| Claim Registry | Knowledge assertions exist. | Claim list/detail/source/story routes are mounted. | Active at `/claims`. | Need offsets/citation anchors later. |
+| Taxonomy | `taxonomy bootstrap/re-bootstrap/show/export/curate/merge` CLI and taxonomy repository exist. | Taxonomy list and YAML export routes are mounted. | List and YAML export active at `/taxonomy`. | Bootstrap/merge/re-bootstrap remain CLI/operator-only until browser curation is designed. |
 | Stories | Story repository exists. | Document-scoped stories exist only. | Partial through reader. | Need global story list/detail routes for registry-style UI. |
 
 ### Translation And Multilingual Work
@@ -170,8 +170,8 @@ This list is based on `apps/api/src/routes/*` and `apps/api/src/app.ts`.
 
 | Capability | CLI/core status | HTTP status | App status | Gap |
 | --- | --- | --- | --- | --- |
-| Review queues | M11 review workflow repository exists. | Review queue/artifact/event/action routes are mounted. | Review Queue disabled until content-first UI slice. | Need UX that presents tasks as human decisions, not artifact rows. |
-| Credibility profiles | M11 source credibility repository exists. | Document credibility and source credibility list routes are mounted. | Source Quality disabled/partial. | Need reader/source quality panels and permission-aware unavailable states. |
+| Review queues | M11 review workflow repository exists. | Review queue/artifact/event/action routes are mounted. | Active at `/review`. | See Review queue above. |
+| Credibility profiles | M11 source credibility repository exists. | Document credibility and source credibility list routes are mounted. | Active in the reader and the review queue. | No standalone profile list. |
 | RBAC filtering | Access-role repository and sensitivity filters exist. | Document/entity routes pass browser principals into filters. Auth invite/session routes exist. | Partial. | Need members, roles, policy management, access audit surfaces. |
 | Hidden/forbidden content | Core can filter by sensitivity. | Route behavior exists where wired. | Partial states exist. | App needs consistent copy when content is hidden by permissions. |
 
@@ -179,10 +179,10 @@ This list is based on `apps/api/src/routes/*` and `apps/api/src/app.ts`.
 
 | Capability | CLI/core status | HTTP status | App status | Gap |
 | --- | --- | --- | --- | --- |
-| Similar entities/cases | M12 similarity repository and analyzer exist. | `GET /api/discovery/similar-entities` is mounted. | Disabled until Discovery UI slice. | Need UX that links leads back to entities, sources, stories, and review state. |
-| Classification harmonization | M12 harmonization repository exists. | `GET /api/discovery/classification-mappings` is mounted. | Disabled until Discovery/Taxonomy UI slice. | Need UX that makes mappings reviewable and non-authoritative. |
-| Temporal patterns | M12 temporal-pattern repository exists. | `GET /api/discovery/temporal-patterns` is mounted. | Disabled until Discovery UI slice. | Need source/entity/story landing links and caveats in the UI. |
-| External correlations | M12 external correlations exist. | `GET /api/discovery/external-correlations` is mounted. | Disabled until Discovery UI slice. | Need external-series context and clear correlation caveats. |
+| Similar entities/cases | M12 similarity repository and analyzer exist. | `GET /api/discovery/similar-entities` is mounted. | Active on the entity page. | None for v1. |
+| Classification harmonization | M12 harmonization repository exists. | `GET /api/discovery/classification-mappings` is mounted. | Active at `/discovery`. | Mappings are read-only. |
+| Temporal patterns | M12 temporal-pattern repository exists. | `GET /api/discovery/temporal-patterns` is mounted. | Active at `/discovery`. | Need links to the contributing entities. |
+| External correlations | M12 external correlations exist. | `GET /api/discovery/external-correlations` is mounted. | Active at `/discovery`. | Need links to the contributing entities. |
 
 ### Operations, Recovery, Usage, Admin
 

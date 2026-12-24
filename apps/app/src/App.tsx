@@ -16,6 +16,10 @@ const AnalysisRunsPage = lazy(() =>
 );
 const ClaimsPage = lazy(() => import('@/pages/Claims').then((module) => ({ default: module.ClaimsPage })));
 const ClustersPage = lazy(() => import('@/pages/Clusters').then((module) => ({ default: module.ClustersPage })));
+const CollectionsPage = lazy(() =>
+	import('@/pages/Collections').then((module) => ({ default: module.CollectionsPage })),
+);
+const DiscoveryPage = lazy(() => import('@/pages/Discovery').then((module) => ({ default: module.DiscoveryPage })));
 const ContradictionsPage = lazy(() =>
 	import('@/pages/Contradictions').then((module) => ({ default: module.ContradictionsPage })),
 );
@@ -151,6 +155,8 @@ function AppRoutes() {
 						<Route path="/evidence/clusters" element={withPageTransition(<ClustersPage />, location.pathname)} />
 						<Route path="/entities" element={withPageTransition(<EntitiesPage />, location.pathname)} />
 						<Route path="/entities/:entityId" element={withPageTransition(<EntityDetailPage />, location.pathname)} />
+						<Route path="/collections" element={withPageTransition(<CollectionsPage />, location.pathname)} />
+						<Route path="/discovery" element={withPageTransition(<DiscoveryPage />, location.pathname)} />
 						<Route path="/taxonomy" element={withPageTransition(<TaxonomyPage />, location.pathname)} />
 						<Route path="/admin/members" element={withPageTransition(<MembersAccessPage />, location.pathname)} />
 						<Route path="/sources" element={withPageTransition(<SourcesPage />, location.pathname)} />

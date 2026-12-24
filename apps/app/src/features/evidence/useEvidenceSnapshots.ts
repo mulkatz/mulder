@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api-client';
 import type {
 	EvidenceChainsResponse,
@@ -32,5 +32,11 @@ export function useEvidenceClusters(clusterType?: EvidenceClusterType) {
 			apiFetch<EvidenceClustersResponse>(`/api/evidence/clusters${clusterType ? `?cluster_type=${clusterType}` : ''}`),
 		queryKey: ['evidence', 'clusters', clusterType],
 		staleTime: 60_000,
+	});
+}
+
+export function useRequestAnalysis() {
+	return useMutation({
+		mutationFn: () => apiFetch<{ data: { job_id: string } }>('/api/evidence/analyze', { method: 'POST' }),
 	});
 }

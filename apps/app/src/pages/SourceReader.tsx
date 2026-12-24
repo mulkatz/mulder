@@ -26,10 +26,13 @@ import { AddSourcesButton } from '@/components/AddSourcesButton';
 import { CodeBlock } from '@/components/CodeBlock';
 import { InspectorPanel, InspectorSection } from '@/components/InspectorPanel';
 import { PageHeader } from '@/components/PageHeader';
+import { PurgeSource } from '@/components/PurgeSource';
+import { SourceTrust } from '@/components/SourceTrust';
 import { StateNotice } from '@/components/StateNotice';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Toolbar } from '@/components/Toolbar';
 import { TranslatedAnnotatedMarkdown } from '@/components/TranslatedAnnotatedMarkdown';
+import { useIsOperator } from '@/features/auth/roles';
 import { useDocument } from '@/features/documents/useDocument';
 import { useDeleteDocument, useRestoreDocument } from '@/features/documents/useDocumentActions';
 import { useDocumentLayout } from '@/features/documents/useDocumentLayout';
@@ -1395,7 +1398,8 @@ export function SourceReaderPage() {
 	const storiesQuery = useDocumentStories(sourceId, { refetchInterval: processingRefetchInterval });
 	const layoutQuery = useDocumentLayout(sourceId, { refetchInterval: processingRefetchInterval });
 	const pagesQuery = useDocumentPages(sourceId, { refetchInterval: processingRefetchInterval });
-	const contradictionsQuery = useContradictions({ status: 'all', limit: 100 });
+	const isOperator = useIsOperator();
+	const contradictionsQuery = useContradictions({ status: 'all', limit: 100 }, isOperator);
 	const runtimeConfigQuery = useRuntimeConfig();
 	const deleteDocument = useDeleteDocument(sourceId);
 	const restoreDocument = useRestoreDocument(sourceId);
@@ -1580,15 +1584,17 @@ export function SourceReaderPage() {
 							<Workflow className="size-4" />
 							{t('reader.openProcessing')}
 						</button>
-						<button
-							className="inline-flex h-9 items-center gap-2 rounded-md border border-danger/30 bg-panel px-3 text-sm text-danger transition-colors hover:bg-danger-soft disabled:opacity-60"
-							disabled={deleteDocument.isPending || restoreDocument.isPending}
-							onClick={deleteSource}
-							type="button"
-						>
-							<Trash2 className="size-4" />
-							{t('reader.deleteSource')}
-						</button>
+						{isOperator ? (
+							<button
+								className="inline-flex h-9 items-center gap-2 rounded-md border border-danger/30 bg-panel px-3 text-sm text-danger transition-colors hover:bg-danger-soft disabled:opacity-60"
+								disabled={deleteDocument.isPending || restoreDocument.isPending}
+								onClick={deleteSource}
+								type="button"
+							>
+								<Trash2 className="size-4" />
+								{t('reader.deleteSource')}
+							</button>
+						) : null}
 					</>
 				}
 				description={t('reader.description')}
@@ -1628,6 +1634,7 @@ export function SourceReaderPage() {
 								{t('reader.restoreSource')}
 							</button>
 						</div>
+						{sourceId ? <PurgeSource sourceId={sourceId} /> : null}
 					</div>
 				) : null}
 				<Toolbar className="justify-between gap-3 rounded-md border border-border">
@@ -1693,6 +1700,8 @@ export function SourceReaderPage() {
 						/>
 					) : null}
 				</div>
+
+				{sourceId && !pendingDeletion ? <SourceTrust sourceId={sourceId} /> : null}
 
 				<ProcessingBackground
 					error={observabilityQuery.error}

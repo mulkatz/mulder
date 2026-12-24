@@ -196,7 +196,23 @@ try {
 		{ width: 1024, height: 900 },
 		{ width: 390, height: 860 },
 	];
-	const routes = ['/', '/sources', '/sources/add', '/evidence', '/runs'];
+	const routes = [
+		'/',
+		'/search',
+		'/review',
+		'/sources',
+		'/sources/add',
+		'/collections',
+		'/claims',
+		'/evidence',
+		'/evidence/reliability',
+		'/evidence/chains',
+		'/evidence/clusters',
+		'/discovery',
+		'/entities',
+		'/taxonomy',
+		'/runs',
+	];
 
 	for (const viewport of viewports) {
 		for (const route of routes) {

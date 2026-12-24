@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { AnalysisButton } from '@/components/AnalysisButton';
 import { InspectorPanel } from '@/components/InspectorPanel';
 import { PageHeader } from '@/components/PageHeader';
 import { QueryNotice } from '@/components/QueryNotice';
@@ -16,6 +17,7 @@ export function EvidenceChainsPage() {
 	return (
 		<>
 			<PageHeader
+				actions={<AnalysisButton />}
 				description={t('chains.description')}
 				eyebrow={t('navigation.findings')}
 				title={t('navigation.evidenceChains')}

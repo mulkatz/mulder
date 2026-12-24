@@ -6,6 +6,8 @@ import {
 	Gauge,
 	Home,
 	KeyRound,
+	Library,
+	Lightbulb,
 	Link2,
 	Network,
 	Plus,
@@ -45,6 +47,7 @@ const navGroups: { labelKey: string; items: NavItem[] }[] = [
 		labelKey: 'navigation.sources',
 		items: [
 			{ to: '/sources', labelKey: 'navigation.allSources', icon: FileText, end: true },
+			{ to: '/collections', labelKey: 'navigation.collections', icon: Library },
 			{ to: '/sources/add', labelKey: 'navigation.addSources', icon: Plus, operatorOnly: true },
 		],
 	},
@@ -67,6 +70,7 @@ const navGroups: { labelKey: string; items: NavItem[] }[] = [
 			},
 			{ to: '/evidence/chains', labelKey: 'navigation.evidenceChains', icon: Link2, operatorOnly: true },
 			{ to: '/evidence/clusters', labelKey: 'navigation.clustersAndTimelines', icon: Network, operatorOnly: true },
+			{ to: '/discovery', labelKey: 'navigation.discovery', icon: Lightbulb },
 		],
 	},
 	{
