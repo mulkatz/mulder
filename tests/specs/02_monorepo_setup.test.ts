@@ -120,7 +120,14 @@ describe('Spec 02: Monorepo Setup', () => {
 			// Additional deps such as @mulder/evidence can be added
 			// as those packages are implemented and wired into the CLI.
 		],
-		'apps/api': ['@mulder/core', '@mulder/retrieval', '@mulder/taxonomy', '@mulder/evidence', '@mulder/worker'],
+		'apps/api': [
+			'@mulder/core',
+			'@mulder/evidence',
+			'@mulder/pipeline',
+			'@mulder/retrieval',
+			'@mulder/taxonomy',
+			'@mulder/worker',
+		],
 	};
 
 	// ─── Condition: build-succeeds ───
