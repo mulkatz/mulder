@@ -570,6 +570,8 @@ describe('Spec 75 — Evidence API Routes', () => {
 				expect.objectContaining({
 					id: expect.any(String),
 					edge_type: 'CONFIRMED_CONTRADICTION',
+					source_entity_name: 'Primary Entity',
+					target_entity_name: 'Secondary Entity',
 					confidence: expect.any(Number),
 					attributes: {
 						attribute: 'status',
@@ -720,6 +722,7 @@ describe('Spec 75 — Evidence API Routes', () => {
 		expect(body.data[0]).toMatchObject({
 			cluster_type: 'spatio-temporal',
 			event_count: 3,
+			events: expect.arrayContaining([{ id: fixtures.primaryEntityId, name: 'Primary Entity' }]),
 			event_ids: expect.arrayContaining([
 				fixtures.primaryEntityId,
 				fixtures.secondaryEntityId,

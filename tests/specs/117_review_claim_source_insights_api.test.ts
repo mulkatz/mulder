@@ -342,7 +342,9 @@ describe('Spec 117: review, claims, and source insight API routes', () => {
 					{
 						id: claim.id,
 						source_id: sourceId,
+						source_name: expect.any(String),
 						story_id: storyId,
+						story_title: expect.any(String),
 						assertion_type: 'observation',
 						content: 'The source mentions a meeting in Berlin.',
 					},

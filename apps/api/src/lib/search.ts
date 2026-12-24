@@ -21,6 +21,7 @@ import type {
 	SearchResult,
 } from '../routes/search.schemas.js';
 import { resolveReadMaxSensitivity } from './api-runtime.js';
+import { loadStoryReferences, type StoryReference } from './reference-labels.js';
 
 interface SearchContext {
 	config: MulderConfig;
@@ -83,10 +84,17 @@ function mapSearchResultContribution(contribution: HybridRetrievalResult['result
 	};
 }
 
-function mapSearchResult(result: HybridRetrievalResult['results'][number]): SearchResult {
+function mapSearchResult(
+	result: HybridRetrievalResult['results'][number],
+	stories: Map<string, StoryReference>,
+): SearchResult {
+	const story = stories.get(result.storyId);
 	return {
 		chunk_id: result.chunkId,
 		story_id: result.storyId,
+		story_title: story?.title ?? null,
+		source_id: story?.sourceId ?? null,
+		source_name: story?.sourceName ?? null,
 		content: result.content,
 		score: result.score,
 		rerank_score: result.rerankScore,
@@ -127,13 +135,16 @@ function mapSearchExplain(explain: HybridRetrievalResult['explain']): SearchExpl
 	};
 }
 
-export function buildSearchResponse(result: HybridRetrievalResult): SearchResponse {
+export function buildSearchResponse(
+	result: HybridRetrievalResult,
+	stories: Map<string, StoryReference>,
+): SearchResponse {
 	return {
 		data: {
 			query: result.query,
 			strategy: result.strategy,
 			top_k: result.topK,
-			results: result.results.map(mapSearchResult),
+			results: result.results.map((item) => mapSearchResult(item, stories)),
 			confidence: mapSearchConfidence(result.confidence),
 			explain: mapSearchExplain(result.explain),
 		},
@@ -177,7 +188,12 @@ export async function runSearch(
 		input.query,
 		buildRetrieveOptions(input, maxSensitivityLevel),
 	);
-	const response = buildSearchResponse(result);
+	const stories = await loadStoryReferences(
+		context.pool,
+		result.results.map((item) => item.storyId),
+		maxSensitivityLevel,
+	);
+	const response = buildSearchResponse(result, stories);
 
 	requestLogger.info(
 		{

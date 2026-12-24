@@ -45,6 +45,7 @@ import type {
 	EvidenceReliabilitySourcesResponse,
 	EvidenceSummaryResponse,
 } from '../routes/evidence.schemas.js';
+import { loadEntityNames, loadStoryReferences, type StoryReference, toEntityReferences } from './reference-labels.js';
 
 type CoreEvidenceChain = EvidenceChain;
 type EvidenceContradictionEdgeType = Extract<
@@ -121,10 +122,11 @@ function toIsoString(value: Date): string {
 	return value.toISOString();
 }
 
-function mapEvidenceChain(chain: CoreEvidenceChain): EvidenceChainSnapshotResponse {
+function mapEvidenceChain(chain: CoreEvidenceChain, names: Map<string, string>): EvidenceChainSnapshotResponse {
 	return {
 		id: chain.id,
 		path: chain.path,
+		entities: toEntityReferences(chain.path, names),
 		strength: chain.strength,
 		supports: chain.supports,
 		computed_at: toIsoString(chain.computedAt),
@@ -166,7 +168,12 @@ function isEvidenceContradictionEdge(edge: EntityEdge): edge is EvidenceContradi
 	);
 }
 
-function mapContradictionEdge(edge: EvidenceContradictionEdge): EvidenceContradictionResponse {
+function mapContradictionEdge(
+	edge: EvidenceContradictionEdge,
+	names: Map<string, string>,
+	stories: Map<string, StoryReference>,
+): EvidenceContradictionResponse {
+	const story = edge.storyId ? stories.get(edge.storyId) : undefined;
 	const attributes = isRecord(edge.attributes)
 		? {
 				attribute: String(edge.attributes.attribute ?? ''),
@@ -182,10 +189,15 @@ function mapContradictionEdge(edge: EvidenceContradictionEdge): EvidenceContradi
 	return {
 		id: edge.id,
 		source_entity_id: edge.sourceEntityId,
+		source_entity_name: names.get(edge.sourceEntityId) ?? null,
 		target_entity_id: edge.targetEntityId,
+		target_entity_name: names.get(edge.targetEntityId) ?? null,
 		relationship: edge.relationship,
 		edge_type: edge.edgeType,
 		story_id: edge.storyId,
+		story_title: story?.title ?? null,
+		source_id: story?.sourceId ?? null,
+		source_name: story?.sourceName ?? null,
 		confidence: edge.confidence,
 		attributes,
 		analysis: mapContradictionAnalysis(edge.analysis),
@@ -203,7 +215,7 @@ function mapSourceReliability(source: Awaited<ReturnType<typeof findAllSources>>
 	};
 }
 
-function groupEvidenceChains(chains: CoreEvidenceChain[]): EvidenceChainGroupResponse[] {
+function groupEvidenceChains(chains: CoreEvidenceChain[], names: Map<string, string>): EvidenceChainGroupResponse[] {
 	const byThesis = new Map<string, CoreEvidenceChain[]>();
 
 	for (const chain of chains) {
@@ -217,11 +229,14 @@ function groupEvidenceChains(chains: CoreEvidenceChain[]): EvidenceChainGroupRes
 
 	return [...byThesis.entries()].map(([thesis, groupedChains]) => ({
 		thesis,
-		chains: groupedChains.map(mapEvidenceChain),
+		chains: groupedChains.map((chain) => mapEvidenceChain(chain, names)),
 	}));
 }
 
-function mapCluster(cluster: Awaited<ReturnType<typeof findAllSpatioTemporalClusters>>[number]) {
+function mapCluster(
+	cluster: Awaited<ReturnType<typeof findAllSpatioTemporalClusters>>[number],
+	names: Map<string, string>,
+) {
 	return {
 		id: cluster.id,
 		cluster_type: cluster.clusterType ?? 'spatio-temporal',
@@ -231,6 +246,7 @@ function mapCluster(cluster: Awaited<ReturnType<typeof findAllSpatioTemporalClus
 		time_end: cluster.timeEnd ? toIsoString(cluster.timeEnd) : null,
 		event_count: cluster.eventCount,
 		event_ids: cluster.eventIds,
+		events: toEntityReferences(cluster.eventIds, names),
 		computed_at: toIsoString(cluster.computedAt),
 	};
 }
@@ -368,7 +384,21 @@ export async function listEvidenceContradictions(
 					}),
 				]);
 
-	const pagedEdges = edges.filter(isEvidenceContradictionEdge).map(mapContradictionEdge);
+	// Evidence routes are operator-only, so labels need no additional sensitivity ceiling.
+	const contradictionEdges = edges.filter(isEvidenceContradictionEdge);
+	const [names, stories] = await Promise.all([
+		loadEntityNames(
+			pool,
+			contradictionEdges.flatMap((edge) => [edge.sourceEntityId, edge.targetEntityId]),
+			undefined,
+		),
+		loadStoryReferences(
+			pool,
+			contradictionEdges.map((edge) => edge.storyId),
+			undefined,
+		),
+	]);
+	const pagedEdges = contradictionEdges.map((edge) => mapContradictionEdge(edge, names, stories));
 
 	const response: EvidenceContradictionsResponse = {
 		data: pagedEdges,
@@ -449,9 +479,15 @@ export async function listEvidenceChains(
 	const startedAt = performance.now();
 	const { pool } = resolveContext();
 
-	const groupedChains = input.thesis
-		? groupEvidenceChains(await findEvidenceChainsByThesis(pool, input.thesis))
-		: groupEvidenceChains(await findAllEvidenceChains(pool));
+	const chains = input.thesis
+		? await findEvidenceChainsByThesis(pool, input.thesis)
+		: await findAllEvidenceChains(pool);
+	const names = await loadEntityNames(
+		pool,
+		chains.flatMap((chain) => chain.path),
+		undefined,
+	);
+	const groupedChains = groupEvidenceChains(chains, names);
 
 	const recordCount = groupedChains.reduce((total, group) => total + group.chains.length, 0);
 	const thesisCount = groupedChains.length;
@@ -493,8 +529,14 @@ export async function listSpatioTemporalClusters(
 		findAllSpatioTemporalClusters(pool, input.cluster_type ? { clusterType: input.cluster_type } : undefined),
 	]);
 
+	const names = await loadEntityNames(
+		pool,
+		clusters.flatMap((cluster) => cluster.eventIds),
+		undefined,
+	);
+
 	const response: EvidenceClustersResponse = {
-		data: clusters.map(mapCluster),
+		data: clusters.map((cluster) => mapCluster(cluster, names)),
 		meta: input.cluster_type
 			? {
 					count,

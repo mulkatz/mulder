@@ -17,6 +17,8 @@ const API_APP_DIST = resolve(API_DIR, 'dist/app.js');
 const EXAMPLE_CONFIG = resolve(ROOT, 'mulder.config.example.yaml');
 const SESSION_SECRET = 'test-session-secret';
 
+const SOURCE_ID = randomUUID();
+
 const mocks = vi.hoisted(() => ({
 	hybridRetrieve: vi.fn(),
 	getQueryPool: vi.fn(),
@@ -324,7 +326,16 @@ describe('Spec 73 — Search API Routes', () => {
 		await import(pathToFileURL(RETRIEVAL_DIST).href);
 
 		mockServices = buildMockServices();
-		mockPool = {};
+		mockPool = {
+			query: async (_sql: string, params: [string[]]) => ({
+				rows: params[0].map((id) => ({
+					id,
+					title: 'Lights over the lake',
+					source_id: SOURCE_ID,
+					filename: 'report.pdf',
+				})),
+			}),
+		};
 		mocks.getQueryPool.mockReturnValue(mockPool);
 		mocks.createServiceRegistry.mockReturnValue(mockServices);
 
@@ -381,6 +392,9 @@ describe('Spec 73 — Search API Routes', () => {
 					{
 						chunk_id: expect.any(String),
 						story_id: expect.any(String),
+						story_title: 'Lights over the lake',
+						source_id: SOURCE_ID,
+						source_name: 'report.pdf',
 						content: 'Observed lights moved silently across the sky before vanishing.',
 						score: 0.82,
 						rerank_score: 0.91,

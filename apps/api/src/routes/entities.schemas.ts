@@ -57,7 +57,9 @@ export const EntityStorySchema = z.object({
 export const EntityEdgeSchema = z.object({
 	id: z.string().uuid(),
 	source_entity_id: z.string().uuid(),
+	source_entity_name: z.string().nullable(),
 	target_entity_id: z.string().uuid(),
+	target_entity_name: z.string().nullable(),
 	relationship: z.string(),
 	edge_type: EntityEdgeTypeSchema,
 	confidence: z.number().nullable(),

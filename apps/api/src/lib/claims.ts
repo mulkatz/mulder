@@ -16,6 +16,7 @@ import type {
 } from '../routes/claims.schemas.js';
 import { allowedSensitivity, resolveApiDataContext, resolveReadMaxSensitivity } from './api-runtime.js';
 import { isJsonRecord, objectToJsonRecord } from './json-record.js';
+import { loadStoryReferences, type StoryReference } from './reference-labels.js';
 
 interface ClaimsRouteOptions {
 	authPrincipal?: AuthPrincipal;
@@ -42,12 +43,15 @@ interface ClaimRow {
 	updated_at: Date;
 }
 
-function mapClaim(row: ClaimRow): ClaimResponse {
+function mapClaim(row: ClaimRow, stories: Map<string, StoryReference>): ClaimResponse {
+	const story = stories.get(row.story_id);
 	const confidence = normalizeConfidenceMetadata(row.confidence_metadata);
 	return {
 		id: row.id,
 		source_id: row.source_id,
+		source_name: story?.sourceName ?? null,
 		story_id: row.story_id,
+		story_title: story?.title ?? null,
 		assertion_type: row.assertion_type,
 		content: row.content,
 		confidence_metadata: {
@@ -153,8 +157,13 @@ export async function listClaims(query: ClaimListQuery, options?: ClaimsRouteOpt
 	const { config, pool } = resolveApiDataContext('claims');
 	const maxSensitivityLevel = resolveReadMaxSensitivity(config, options?.authPrincipal, 'claims');
 	const result = await readClaims(pool, query, maxSensitivityLevel);
+	const stories = await loadStoryReferences(
+		pool,
+		result.rows.map((row) => row.story_id),
+		maxSensitivityLevel,
+	);
 	return {
-		data: result.rows.map(mapClaim),
+		data: result.rows.map((row) => mapClaim(row, stories)),
 		meta: { count: result.count, limit: query.limit, offset: query.offset },
 	};
 }
@@ -188,7 +197,8 @@ export async function getClaim(claimId: string, options?: ClaimsRouteOptions): P
 	if (!row) {
 		throw new MulderError(`Claim not found: ${claimId}`, CLAIM_NOT_FOUND_CODE, { context: { claimId } });
 	}
-	return { data: mapClaim(row) };
+	const stories = await loadStoryReferences(pool, [row.story_id], maxSensitivityLevel);
+	return { data: mapClaim(row, stories) };
 }
 
 export async function listDocumentClaims(
