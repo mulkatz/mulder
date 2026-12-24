@@ -84,7 +84,10 @@ This list is based on `apps/api/src/routes/*` and `apps/api/src/app.ts`.
 | Collections | `POST` | `/api/collections` | HTTP ready for non-archive collection creation. `archive_id` and `created_by` are intentionally not browser-mutable. |
 | Collections | `GET` | `/api/collections/:collectionId` | HTTP ready for collection detail/summary. |
 | Collections | `PATCH` | `/api/collections/:collectionId` | HTTP ready for mutable collection metadata only: name, description, visibility, tags, and defaults. |
-| Taxonomy | `GET` | `/api/taxonomy` | HTTP ready for taxonomy list/filter. Browser bootstrap/merge/re-bootstrap remain CLI/operator-only for now. |
+| Taxonomy | `GET` | `/api/taxonomy` | HTTP ready for taxonomy list/filter. |
+| Taxonomy | `POST` | `/api/taxonomy/bootstrap` | HTTP ready. Queues one background job at a time. Owners and admins only. |
+| Taxonomy | `PATCH` | `/api/taxonomy/:id` | HTTP ready for editing one entry. Owners and admins only. |
+| Taxonomy | `POST` | `/api/taxonomy/import` | HTTP ready for curated YAML, with a preview mode. Owners and admins only. |
 | Taxonomy | `GET` | `/api/taxonomy/export` | HTTP ready for YAML export. |
 | Discovery | `GET` | `/api/discovery/similar-entities` | HTTP ready for caveated similar-entity research leads. |
 | Discovery | `GET` | `/api/discovery/temporal-patterns` | HTTP ready for caveated anomaly and hotspot research leads. |
@@ -155,7 +158,7 @@ This list is based on `apps/api/src/routes/*` and `apps/api/src/app.ts`.
 | Relationships | Edge repository and graph step exist. | Entity-local edges route exists. | Active per entity. | Need aggregate/batched graph read model for Knowledge Map. |
 | Knowledge Map | Graph step and repositories exist. | No graph aggregate route. | Disabled. | Need scoped graph query/read model with pagination/limits. |
 | Claim Registry | Knowledge assertions exist. | Claim list/detail/source/story routes are mounted. | Active at `/claims`. | Need offsets/citation anchors later. |
-| Taxonomy | `taxonomy bootstrap/re-bootstrap/show/export/curate/merge` CLI and taxonomy repository exist. | Taxonomy list and YAML export routes are mounted. | List and YAML export active at `/taxonomy`. | Bootstrap/merge/re-bootstrap remain CLI/operator-only until browser curation is designed. |
+| Taxonomy | `taxonomy bootstrap/re-bootstrap/show/export/curate/merge` CLI and taxonomy repository exist. | List, export, bootstrap, edit and import routes are mounted. | Active at `/taxonomy`; owners and admins build, edit and import. | Re-bootstrap stays in the CLI, because it deletes all automatic entries first. |
 | Stories | Story repository exists. | Document-scoped stories exist only. | Partial through reader. | Need global story list/detail routes for registry-style UI. |
 
 ### Translation And Multilingual Work
@@ -282,6 +285,9 @@ The first read contracts are now mounted:
 - `PATCH /api/collections/:collectionId`
 - `GET /api/taxonomy`
 - `GET /api/taxonomy/export`
+- `POST /api/taxonomy/bootstrap`
+- `POST /api/taxonomy/import`
+- `PATCH /api/taxonomy/:id`
 - `GET /api/discovery/similar-entities`
 - `GET /api/discovery/temporal-patterns`
 - `GET /api/discovery/classification-mappings`
@@ -291,8 +297,8 @@ The app should still wait for product UI slices before activating broad
 Knowledge Base and Discovery screens. Discovery UI must frame outputs as
 research leads, not proof.
 
-Taxonomy bootstrap and re-bootstrap remain CLI/operator-only until a dedicated
-worker job type and browser curation workflow exist.
+Taxonomy re-bootstrap stays CLI-only, because it deletes all automatic entries
+before it builds new ones.
 
 ### P3: Operations and admin
 

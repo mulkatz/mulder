@@ -1,6 +1,11 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, apiFetchText } from '@/lib/api-client';
-import type { TaxonomyListResponse, TaxonomyStatus } from '@/lib/api-types';
+import type {
+	TaxonomyEntryRecord,
+	TaxonomyImportResponse,
+	TaxonomyListResponse,
+	TaxonomyStatus,
+} from '@/lib/api-types';
 
 export interface TaxonomyFilters {
 	entityType?: string;
@@ -42,6 +47,33 @@ export function useDownloadTaxonomy() {
 			link.download = 'taxonomy.yaml';
 			link.click();
 			URL.revokeObjectURL(url);
+		},
+	});
+}
+
+export function requestTaxonomyBootstrap() {
+	return apiFetch<{ data: { job_id: string } }>('/api/taxonomy/bootstrap', { method: 'POST' });
+}
+
+export function usePatchTaxonomyEntry(entryId: string) {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (input: Partial<Pick<TaxonomyEntryRecord, 'canonical_name' | 'category' | 'status' | 'aliases'>>) =>
+			apiFetch<{ data: TaxonomyEntryRecord }>(`/api/taxonomy/${entryId}`, {
+				body: JSON.stringify(input),
+				method: 'PATCH',
+			}),
+		onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['taxonomy'] }),
+	});
+}
+
+export function useImportTaxonomy() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: (input: { yaml: string; dry_run: boolean }) =>
+			apiFetch<TaxonomyImportResponse>('/api/taxonomy/import', { body: JSON.stringify(input), method: 'POST' }),
+		onSuccess: (_result, input) => {
+			if (!input.dry_run) void queryClient.invalidateQueries({ queryKey: ['taxonomy'] });
 		},
 	});
 }

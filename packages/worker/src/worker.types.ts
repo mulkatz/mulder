@@ -39,8 +39,14 @@ export type StepScopedJobType = SourceStepJobType | StoryStepJobType;
 export type UploadFinalizeJobType = 'document_upload_finalize';
 export type TranslateJobType = 'translate';
 export type AnalyzeJobType = 'analyze';
+export type TaxonomyBootstrapJobType = 'taxonomy_bootstrap';
 export type LegacyWorkerJobType = 'pipeline_run';
-export type SupportedJobType = StepScopedJobType | UploadFinalizeJobType | TranslateJobType | AnalyzeJobType;
+export type SupportedJobType =
+	| StepScopedJobType
+	| UploadFinalizeJobType
+	| TranslateJobType
+	| AnalyzeJobType
+	| TaxonomyBootstrapJobType;
 export type WorkerJobType = SupportedJobType | LegacyWorkerJobType;
 export type WorkerPipelineStepName = StepScopedJobType;
 
@@ -125,6 +131,9 @@ export interface TranslateJobPayload {
 /** Analyze is graph-wide and always runs every enabled pass, so it takes no input. */
 export type AnalyzeJobPayload = Record<string, never>;
 
+/** Bootstrap always covers every entity type, so it takes no input. */
+export type TaxonomyBootstrapJobPayload = Record<string, never>;
+
 export type LegacyPipelineRunJobPayload = PipelineRunJobPayload;
 
 export type WorkerJobPayloadMap = {
@@ -137,6 +146,7 @@ export type WorkerJobPayloadMap = {
 	document_upload_finalize: DocumentUploadFinalizeJobPayload;
 	translate: TranslateJobPayload;
 	analyze: AnalyzeJobPayload;
+	taxonomy_bootstrap: TaxonomyBootstrapJobPayload;
 	pipeline_run: LegacyPipelineRunJobPayload;
 };
 
@@ -277,7 +287,8 @@ export function isSupportedJobType(type: string): type is SupportedJobType {
 		type === 'graph' ||
 		type === 'document_upload_finalize' ||
 		type === 'translate' ||
-		type === 'analyze'
+		type === 'analyze' ||
+		type === 'taxonomy_bootstrap'
 	);
 }
 
@@ -911,6 +922,11 @@ export function parseWorkerJobPayload(jobId: string, jobType: TranslateJobType, 
 export function parseWorkerJobPayload(jobId: string, jobType: AnalyzeJobType, payload: unknown): AnalyzeJobPayload;
 export function parseWorkerJobPayload(
 	jobId: string,
+	jobType: TaxonomyBootstrapJobType,
+	payload: unknown,
+): TaxonomyBootstrapJobPayload;
+export function parseWorkerJobPayload(
+	jobId: string,
 	jobType: LegacyWorkerJobType,
 	payload: unknown,
 ): LegacyPipelineRunJobPayload;
@@ -935,7 +951,7 @@ export function parseWorkerJobPayload(
 		return parseTranslatePayload(jobId, payload);
 	}
 
-	if (jobType === 'analyze') {
+	if (jobType === 'analyze' || jobType === 'taxonomy_bootstrap') {
 		return {};
 	}
 
@@ -1003,6 +1019,12 @@ export function parseWorkerJobEnvelope(job: Job): WorkerJobEnvelope {
 				...job,
 				type: 'analyze',
 				payload: parseWorkerJobPayload(job.id, 'analyze', job.payload),
+			};
+		case 'taxonomy_bootstrap':
+			return {
+				...job,
+				type: 'taxonomy_bootstrap',
+				payload: parseWorkerJobPayload(job.id, 'taxonomy_bootstrap', job.payload),
 			};
 		case 'pipeline_run':
 			return {

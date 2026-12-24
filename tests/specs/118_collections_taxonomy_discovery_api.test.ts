@@ -497,6 +497,58 @@ describe('Spec 118: collections, taxonomy, and discovery API routes', () => {
 		});
 	});
 
+	it('queues one taxonomy bootstrap at a time, for operators and with enough documents', async () => {
+		const app = createApp({ config: TEST_API_CONFIG });
+		const post = (headers: Record<string, string>) =>
+			app.request('http://localhost/api/taxonomy/bootstrap', { headers, method: 'POST' });
+
+		expect((await post({ Cookie: await acceptInvitation(app, pool, 'member') })).status).toBe(403);
+
+		const tooFew = await post(authorizedHeaders());
+		expect(tooFew.status).toBe(409);
+		expect(await readJson(tooFew)).toMatchObject({ error: { details: { corpus_size: 0, threshold: 25 } } });
+
+		await Promise.all(Array.from({ length: 25 }, () => seedSource(pool)));
+		const first = await post(authorizedHeaders());
+		expect(first.status).toBe(202);
+		expect(await readJson(await post(authorizedHeaders()))).toEqual(await readJson(first));
+		// A repeat after a failure would pay for the model calls again.
+		expect(db.runSql('SELECT type, max_attempts FROM jobs;')).toBe('taxonomy_bootstrap|1');
+	});
+
+	it('edits one entry and imports curated YAML only after a preview, for operators', async () => {
+		const app = createApp({ config: TEST_API_CONFIG });
+		const send = (method: string, path: string, body: unknown, headers = authorizedHeaders()) =>
+			app.request(`http://localhost/api/taxonomy/${path}`, {
+				body: JSON.stringify(body),
+				headers: { ...headers, 'Content-Type': 'application/json' },
+				method,
+			});
+		const entry = await createTaxonomyEntry(pool, { canonicalName: 'Berln', entityType: 'location' });
+		const other = await createTaxonomyEntry(pool, { canonicalName: 'Hamburg', entityType: 'location' });
+		const names = () => db.runSql('SELECT canonical_name, status FROM taxonomy ORDER BY canonical_name;');
+
+		const member = { Cookie: await acceptInvitation(app, pool, 'member') };
+		expect((await send('PATCH', entry.id, { status: 'confirmed' }, member)).status).toBe(403);
+		expect((await send('POST', 'import', { yaml: '', dry_run: false }, member)).status).toBe(403);
+
+		const edited = await send('PATCH', entry.id, { canonical_name: 'Berlin', status: 'confirmed' });
+		expect(await readJson(edited)).toMatchObject({ data: { canonical_name: 'Berlin', status: 'confirmed' } });
+		expect((await send('PATCH', other.id, { canonical_name: 'Berlin' })).status).toBe(409);
+		expect((await send('PATCH', randomUUID(), { status: 'confirmed' })).status).toBe(404);
+
+		// Entries that are missing from the file are deleted, so nothing may happen during the preview.
+		const yaml = 'location:\n  - canonical: Berlin\n  - canonical: Bremen\n';
+		const before = names();
+		const preview = await send('POST', 'import', { yaml, dry_run: true });
+		expect(await readJson(preview)).toMatchObject({ data: { created: 1, updated: 0, deleted: 1, unchanged: 1 } });
+		expect(names()).toBe(before);
+
+		expect((await send('POST', 'import', { yaml, dry_run: false })).status).toBe(200);
+		expect(names()).toBe('Berlin|confirmed\nBremen|confirmed');
+		expect((await send('POST', 'import', { yaml: 'location: 5', dry_run: true })).status).toBe(400);
+	});
+
 	it('protects the new routes and validates query contracts', async () => {
 		const app = createApp({ config: TEST_API_CONFIG });
 

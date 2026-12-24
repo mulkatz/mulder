@@ -9,6 +9,13 @@ export const TaxonomyListQuerySchema = z.object({
 	offset: z.coerce.number().int().min(0).optional().default(0),
 });
 
+export const TaxonomyBootstrapAcceptedResponseSchema = z.object({
+	data: z.object({ job_id: z.string().uuid() }),
+	links: z.object({ status: z.string() }),
+});
+
+export type TaxonomyBootstrapAcceptedResponse = z.infer<typeof TaxonomyBootstrapAcceptedResponseSchema>;
+
 export const TaxonomyExportQuerySchema = z.object({
 	entity_type: z.string().trim().min(1).max(120).optional(),
 });
@@ -33,6 +40,50 @@ export const TaxonomyListResponseSchema = z.object({
 	}),
 });
 
+export const TaxonomyEntryParamsSchema = z.object({ entryId: z.string().uuid() });
+
+export const PatchTaxonomyEntryRequestSchema = z
+	.object({
+		canonical_name: z.string().trim().min(1).max(500),
+		category: z.string().trim().min(1).max(200).nullable(),
+		status: TaxonomyStatusSchema,
+		aliases: z.array(z.string().trim().min(1).max(500)).max(1000),
+	})
+	.partial()
+	.strict()
+	.refine((value) => Object.keys(value).length > 0, 'At least one field is required');
+
+export const TaxonomyEntryDetailResponseSchema = z.object({ data: TaxonomyEntrySchema });
+
+export const TaxonomyImportRequestSchema = z
+	.object({
+		yaml: z.string().max(5_000_000),
+		dry_run: z.boolean(),
+	})
+	.strict();
+
+export const TaxonomyImportResponseSchema = z.object({
+	data: z.object({
+		created: z.number().int().nonnegative(),
+		updated: z.number().int().nonnegative(),
+		deleted: z.number().int().nonnegative(),
+		unchanged: z.number().int().nonnegative(),
+		changes: z.array(
+			z.object({
+				action: z.enum(['created', 'updated', 'deleted']),
+				entity_type: z.string(),
+				canonical_name: z.string(),
+				details: z.string().nullable(),
+			}),
+		),
+		warnings: z.array(z.string()),
+	}),
+});
+
+export type PatchTaxonomyEntryRequest = z.infer<typeof PatchTaxonomyEntryRequestSchema>;
+export type TaxonomyEntryDetailResponse = z.infer<typeof TaxonomyEntryDetailResponseSchema>;
+export type TaxonomyImportRequest = z.infer<typeof TaxonomyImportRequestSchema>;
+export type TaxonomyImportResponse = z.infer<typeof TaxonomyImportResponseSchema>;
 export type TaxonomyListQuery = z.infer<typeof TaxonomyListQuerySchema>;
 export type TaxonomyExportQuery = z.infer<typeof TaxonomyExportQuerySchema>;
 export type TaxonomyEntryResponse = z.infer<typeof TaxonomyEntrySchema>;
