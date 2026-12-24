@@ -14,18 +14,35 @@ const AddSourcesPage = lazy(() => import('@/pages/AddSources').then((module) => 
 const AnalysisRunsPage = lazy(() =>
 	import('@/pages/AnalysisRuns').then((module) => ({ default: module.AnalysisRunsPage })),
 );
-const EvidenceWorkspacePage = lazy(() =>
-	import('@/pages/EvidenceWorkspace').then((module) => ({ default: module.EvidenceWorkspacePage })),
+const ClaimsPage = lazy(() => import('@/pages/Claims').then((module) => ({ default: module.ClaimsPage })));
+const ClustersPage = lazy(() => import('@/pages/Clusters').then((module) => ({ default: module.ClustersPage })));
+const ContradictionsPage = lazy(() =>
+	import('@/pages/Contradictions').then((module) => ({ default: module.ContradictionsPage })),
+);
+const EntitiesPage = lazy(() => import('@/pages/Entities').then((module) => ({ default: module.EntitiesPage })));
+const EntityDetailPage = lazy(() =>
+	import('@/pages/EntityDetail').then((module) => ({ default: module.EntityDetailPage })),
+);
+const EvidenceChainsPage = lazy(() =>
+	import('@/pages/EvidenceChains').then((module) => ({ default: module.EvidenceChainsPage })),
 );
 const LoginPage = lazy(() => import('@/pages/Login').then((module) => ({ default: module.LoginPage })));
 const MembersAccessPage = lazy(() =>
 	import('@/pages/MembersAccess').then((module) => ({ default: module.MembersAccessPage })),
 );
 const OverviewPage = lazy(() => import('@/pages/Overview').then((module) => ({ default: module.OverviewPage })));
+const ReviewQueuePage = lazy(() =>
+	import('@/pages/ReviewQueue').then((module) => ({ default: module.ReviewQueuePage })),
+);
+const SearchPage = lazy(() => import('@/pages/Search').then((module) => ({ default: module.SearchPage })));
+const SourceReliabilityPage = lazy(() =>
+	import('@/pages/SourceReliability').then((module) => ({ default: module.SourceReliabilityPage })),
+);
 const SourceReaderPage = lazy(() =>
 	import('@/pages/SourceReader').then((module) => ({ default: module.SourceReaderPage })),
 );
 const SourcesPage = lazy(() => import('@/pages/Sources').then((module) => ({ default: module.SourcesPage })));
+const TaxonomyPage = lazy(() => import('@/pages/Taxonomy').then((module) => ({ default: module.TaxonomyPage })));
 
 type RouteErrorBoundaryProps = {
 	children: ReactNode;
@@ -122,7 +139,19 @@ function AppRoutes() {
 					<Route element={<AppShell />}>
 						<Route index element={withPageTransition(<OverviewPage />, location.pathname)} />
 						<Route path="/runs" element={withPageTransition(<AnalysisRunsPage />, location.pathname)} />
-						<Route path="/evidence" element={withPageTransition(<EvidenceWorkspacePage />, location.pathname)} />
+						<Route path="/search" element={withPageTransition(<SearchPage />, location.pathname)} />
+						<Route path="/review" element={withPageTransition(<ReviewQueuePage />, location.pathname)} />
+						<Route path="/claims" element={withPageTransition(<ClaimsPage />, location.pathname)} />
+						<Route path="/evidence" element={withPageTransition(<ContradictionsPage />, location.pathname)} />
+						<Route
+							path="/evidence/reliability"
+							element={withPageTransition(<SourceReliabilityPage />, location.pathname)}
+						/>
+						<Route path="/evidence/chains" element={withPageTransition(<EvidenceChainsPage />, location.pathname)} />
+						<Route path="/evidence/clusters" element={withPageTransition(<ClustersPage />, location.pathname)} />
+						<Route path="/entities" element={withPageTransition(<EntitiesPage />, location.pathname)} />
+						<Route path="/entities/:entityId" element={withPageTransition(<EntityDetailPage />, location.pathname)} />
+						<Route path="/taxonomy" element={withPageTransition(<TaxonomyPage />, location.pathname)} />
 						<Route path="/admin/members" element={withPageTransition(<MembersAccessPage />, location.pathname)} />
 						<Route path="/sources" element={withPageTransition(<SourcesPage />, location.pathname)} />
 						<Route path="/sources/add" element={withPageTransition(<AddSourcesPage />, location.pathname)} />

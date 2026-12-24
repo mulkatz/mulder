@@ -203,16 +203,11 @@ function collectFromFile(file, usedKeys, hardcoded) {
 }
 
 const { resources } = loadTsModule('apps/app/src/i18n/resources.ts');
-const { capabilities } = loadTsModule('apps/app/src/lib/capabilities.ts');
 const usedKeys = new Set();
 const hardcoded = [];
 
 for (const file of listSourceFiles(APP_SRC)) {
 	collectFromFile(file, usedKeys, hardcoded);
-}
-
-for (const id of Object.keys(capabilities)) {
-	usedKeys.add(`capabilities.${id.replaceAll('.', '_')}`);
 }
 
 for (const key of REQUIRED_DYNAMIC_KEYS) {

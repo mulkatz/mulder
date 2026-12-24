@@ -10,7 +10,7 @@ import type {
 	JobSummary,
 	StatusResponse,
 } from '@/lib/api-types';
-import type { ActivityEvent, AnalysisRun, EvidenceClaim, Finding, Metric, RunStatus, Severity } from '@/lib/types';
+import type { ActivityEvent, AnalysisRun, Finding, Metric, RunStatus, Severity } from '@/lib/types';
 
 type JobForAnalysis = JobSummary | (JobDetailRecord & { progress?: JobProgress | null });
 
@@ -226,43 +226,9 @@ export function contradictionsToFindings(
 			record.analysis?.explanation ??
 			context.t('viewModel.relationshipConflict', { relationship: record.relationship }),
 		severity: contradictionSeverity(record),
-		entity: `${record.source_entity_id} -> ${record.target_entity_id}`,
-		createdAt: record.story_id ?? context.t('viewModel.noStoryLink'),
+		entity: [record.source_entity_name, record.target_entity_name].map((name) => name ?? '—').join(' ↔ '),
+		createdAt: record.story_title ?? context.t('viewModel.noStoryLink'),
 	}));
-}
-
-export function contradictionToClaim(
-	record: ContradictionRecord,
-	contextInput?: Partial<ViewModelContext>,
-): EvidenceClaim {
-	const context = getContext(contextInput);
-	const status =
-		record.edge_type === 'CONFIRMED_CONTRADICTION'
-			? 'contradicted'
-			: record.edge_type === 'DISMISSED_CONTRADICTION'
-				? 'unverified'
-				: 'watching';
-	const confidence = record.analysis?.confidence ?? record.confidence ?? 0;
-	const attributeSignal = record.attributes.attribute
-		? context.t('viewModel.attribute', { attribute: record.attributes.attribute })
-		: context.t('viewModel.attributePending');
-	const verdictSignal = record.analysis
-		? context.t('viewModel.verdict', { verdict: record.analysis.verdict })
-		: context.t('viewModel.needsReview');
-
-	return {
-		id: record.id,
-		claim:
-			record.analysis?.explanation ??
-			context.t('viewModel.contradictionCandidate', { relationship: record.relationship }),
-		entity: `${record.source_entity_id} -> ${record.target_entity_id}`,
-		status,
-		confidence,
-		lastSeen: record.story_id ?? context.t('viewModel.noStoryLink'),
-		sourceCount: 2,
-		citations: [],
-		signals: [attributeSignal, verdictSignal, record.relationship],
-	};
 }
 
 export function buildOverviewMetrics(

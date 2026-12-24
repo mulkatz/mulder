@@ -1,6 +1,5 @@
 export type RunStatus = 'queued' | 'running' | 'completed' | 'failed' | 'watching';
 export type Severity = 'low' | 'medium' | 'high' | 'critical';
-export type ClaimStatus = 'corroborated' | 'contradicted' | 'unverified' | 'watching';
 
 export interface Metric {
 	label: string;
@@ -50,27 +49,6 @@ export interface Finding {
 	severity: Severity;
 	entity: string;
 	createdAt: string;
-}
-
-export interface SourceRef {
-	id: string;
-	title: string;
-	type: string;
-	reliability: number;
-	date: string;
-	locator: string;
-}
-
-export interface EvidenceClaim {
-	id: string;
-	claim: string;
-	entity: string;
-	status: ClaimStatus;
-	confidence: number;
-	lastSeen: string;
-	sourceCount: number;
-	citations: SourceRef[];
-	signals: string[];
 }
 
 export interface ActivityEvent {
