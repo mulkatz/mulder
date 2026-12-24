@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -464,5 +464,29 @@ describe('Spec 71 — Async Pipeline API Routes', () => {
 			 WHERE run_id = '${body.data.run_id}' AND source_id = '${sourceRow}';`,
 		);
 		expect(pipelineRunSource).toBe('extract|completed');
+	});
+
+	it('members cannot start or retry pipeline work', async () => {
+		const userId = randomUUID();
+		const token = randomUUID();
+		const tokenHash = createHash('sha256').update(`test-session-secret:${token}`).digest('hex');
+		db.runSql(
+			[
+				`INSERT INTO api_users (id, email, password_hash, role) VALUES ('${userId}', '${userId}@example.test', 'test-hash', 'member')`,
+				`INSERT INTO api_sessions (user_id, token_hash, expires_at) VALUES ('${userId}', '${tokenHash}', now() + interval '1 hour')`,
+			].join('; '),
+		);
+		const sourceId = randomUUID();
+		insertFailedPipelineStep(sourceId, 'extract');
+
+		for (const path of ['run', 'retry']) {
+			const response = await app.request(`http://localhost/api/pipeline/${path}`, {
+				method: 'POST',
+				headers: { Cookie: `mulder_session=${token}`, 'Content-Type': 'application/json' },
+				body: JSON.stringify({ source_id: sourceId, force: true }),
+			});
+			expect(response.status, path).toBe(403);
+		}
+		expect(db.runSql('SELECT COUNT(*) FROM jobs;')).toBe('0');
 	});
 });

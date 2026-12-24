@@ -1,5 +1,6 @@
 import { MulderError } from '@mulder/core';
 import type { Context } from 'hono';
+import { assertOperatorPrincipal } from '../lib/api-runtime.js';
 import { buildPipelineAcceptedResponse, createPipelineRetryJob, createPipelineRunJob } from '../lib/pipeline-jobs.js';
 import {
 	type ApiApp,
@@ -37,6 +38,7 @@ export function registerPipelineRoutes(app: ApiApp): void {
 			},
 		},
 		async (c) => {
+			assertOperatorPrincipal(c.get('authPrincipal'), 'pipeline runs');
 			const body = PipelineRunRequestSchema.parse(await readJsonBody(c));
 			const { run, job } = await createPipelineRunJob(body);
 			const response = buildPipelineAcceptedResponse(run, job);
@@ -62,6 +64,7 @@ export function registerPipelineRoutes(app: ApiApp): void {
 			},
 		},
 		async (c) => {
+			assertOperatorPrincipal(c.get('authPrincipal'), 'pipeline runs');
 			const body = PipelineRetryRequestSchema.parse(await readJsonBody(c));
 			const { run, job } = await createPipelineRetryJob(body);
 			const response = buildPipelineAcceptedResponse(run, job);
