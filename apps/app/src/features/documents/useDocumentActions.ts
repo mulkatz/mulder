@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api-client';
-import type { DocumentActionResponse } from '@/lib/api-types';
+import type { DocumentActionResponse, SourceDeletionListResponse } from '@/lib/api-types';
 
 function invalidateDocumentQueries(queryClient: ReturnType<typeof useQueryClient>, sourceId?: string) {
 	void queryClient.invalidateQueries({ queryKey: ['jobs'] });
@@ -12,6 +12,14 @@ function invalidateDocumentQueries(queryClient: ReturnType<typeof useQueryClient
 		void queryClient.invalidateQueries({ queryKey: ['documents', sourceId, 'stories'] });
 		void queryClient.invalidateQueries({ queryKey: ['documents', sourceId, 'translations'] });
 	}
+}
+
+export function useDeletedSources({ limit, offset, enabled }: { limit: number; offset: number; enabled: boolean }) {
+	return useQuery({
+		enabled,
+		queryFn: () => apiFetch<SourceDeletionListResponse>(`/api/source-deletions?limit=${limit}&offset=${offset}`),
+		queryKey: ['documents', 'deleted', { limit, offset }],
+	});
 }
 
 export function useDeleteDocument(sourceId?: string) {

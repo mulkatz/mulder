@@ -965,6 +965,16 @@ export const resources = {
 					contested: 'Contested',
 				},
 			},
+			deletedSources: {
+				title: 'Deleted sources',
+				description: 'Restore deleted sources or remove them for good.',
+				deletedAt: 'Deleted',
+				restorableUntil: 'Restorable until',
+				empty: 'No deleted sources.',
+				expired: 'The restore period ended on {{date}}.',
+				restoreFailed: 'Source was not restored',
+				restricted: 'Only administrators can see deleted sources.',
+			},
 			purge: {
 				open: 'Delete permanently…',
 				summary:
@@ -1993,6 +2003,16 @@ export const resources = {
 					reviewed: 'Geprüft',
 					contested: 'Strittig',
 				},
+			},
+			deletedSources: {
+				title: 'Gelöschte Quellen',
+				description: 'Gelöschte Quellen wiederherstellen oder endgültig entfernen.',
+				deletedAt: 'Gelöscht am',
+				restorableUntil: 'Wiederherstellbar bis',
+				empty: 'Keine gelöschten Quellen.',
+				expired: 'Die Frist zum Wiederherstellen endete am {{date}}.',
+				restoreFailed: 'Quelle wurde nicht wiederhergestellt',
+				restricted: 'Nur Verwalter können gelöschte Quellen sehen.',
 			},
 			purge: {
 				open: 'Endgültig löschen…',

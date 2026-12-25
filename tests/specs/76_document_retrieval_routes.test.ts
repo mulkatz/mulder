@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import pg from 'pg';
@@ -535,5 +535,40 @@ describe('Spec 76 — Document Retrieval Routes', () => {
 				message: 'Invalid request',
 			},
 		});
+	});
+
+	it('QA-05: deleted sources are listed for operators only and disappear once restored', async () => {
+		const request = (path: string, init: RequestInit = {}) =>
+			app.request(`http://localhost${path}`, {
+				...init,
+				headers: { ...authorizedHeaders(), 'Content-Type': 'application/json' },
+			});
+		await request(`/api/documents/${sourceB.id}`, {
+			method: 'DELETE',
+			body: JSON.stringify({ reason: 'uploaded by mistake' }),
+		});
+
+		const userId = randomUUID();
+		const token = randomUUID();
+		await pool.query("INSERT INTO api_users (id, email, password_hash, role) VALUES ($1, $2, 'test-hash', 'member')", [
+			userId,
+			`${userId}@example.test`,
+		]);
+		await pool.query(
+			"INSERT INTO api_sessions (user_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '1 hour')",
+			[userId, createHash('sha256').update(`test-session-secret:${token}`).digest('hex')],
+		);
+		const asMember = await app.request('http://localhost/api/source-deletions', {
+			headers: { Cookie: `mulder_session=${token}` },
+		});
+		expect(asMember.status).toBe(403);
+
+		expect(await readJson(await request('/api/source-deletions'))).toMatchObject({
+			data: [{ source_id: sourceB.id, filename: expect.any(String), reason: 'uploaded by mistake', can_restore: true }],
+			meta: { count: 1 },
+		});
+
+		await request(`/api/documents/${sourceB.id}/restore`, { method: 'POST' });
+		expect(await readJson(await request('/api/source-deletions'))).toMatchObject({ data: [], meta: { count: 0 } });
 	});
 });
