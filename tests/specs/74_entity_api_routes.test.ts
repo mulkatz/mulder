@@ -744,4 +744,42 @@ describe('Spec 74 — Entity API Routes', () => {
 			},
 		});
 	});
+
+	it('operators add and remove aliases without exposing restricted names', async () => {
+		const id = fixtures.mergeTargetId;
+		const other = seedAlias({ entityId: fixtures.mergeSourceId, alias: 'Other Entity Alias' });
+		const known = seedAlias({ entityId: id, alias: 'Known' });
+		const classify = (table: string, rowId: string, value: string) =>
+			db.runSql(
+				`UPDATE ${table} SET sensitivity_level = '${value}', sensitivity_metadata = jsonb_set(sensitivity_metadata, '{level}', '"${value}"') WHERE id = '${rowId}';`,
+			);
+		classify('entity_aliases', known, 'confidential');
+		classify('entities', id, 'restricted');
+		const send = (method: string, path: string, headers: Record<string, string>, body?: unknown) =>
+			app.request(`http://localhost/api/entities/${id}/aliases${path}`, {
+				method,
+				headers: { ...headers, 'Content-Type': 'application/json' },
+				body: body ? JSON.stringify(body) : undefined,
+			});
+		const operator = authorizedHeaders('203.0.113.74');
+		const member = { Cookie: seedSession('member') };
+		const level = (alias: string) =>
+			db.runSql(`SELECT sensitivity_level FROM entity_aliases WHERE entity_id = '${id}' AND alias = '${alias}';`);
+
+		expect((await send('POST', '', member, { alias: 'Nope' })).status).toBe(403);
+		expect((await send('DELETE', `/${known}`, member)).status).toBe(403);
+
+		const added = await send('POST', '', operator, { alias: ' New Name ' });
+		expect(added.status).toBe(201);
+		expect(await added.json()).toMatchObject({ data: { alias: 'New Name', entity_id: id, source: 'manual' } });
+		expect(level('New Name')).toBe('restricted');
+
+		// The repository upsert would reset the stored sensitivity of an alias that already exists.
+		expect((await send('POST', '', operator, { alias: 'Known' })).status).toBe(409);
+		expect(level('Known')).toBe('confidential');
+
+		expect((await send('DELETE', `/${other}`, operator)).status).toBe(404);
+		expect((await send('DELETE', `/${known}`, operator)).status).toBe(200);
+		expect(level('Known')).toBe('');
+	});
 });

@@ -1,8 +1,17 @@
 import { MulderError } from '@mulder/core';
 import type { Context } from 'hono';
 import { z } from 'zod';
-import { getEntityDetail, getEntityEdges, listEntities, mergeEntities } from '../lib/entities.js';
 import {
+	addEntityAlias,
+	getEntityDetail,
+	getEntityEdges,
+	listEntities,
+	mergeEntities,
+	removeEntityAlias,
+} from '../lib/entities.js';
+import {
+	CreateEntityAliasRequestSchema,
+	EntityAliasDetailResponseSchema,
 	EntityDetailResponseSchema,
 	EntityEdgesResponseSchema,
 	EntityListQuerySchema,
@@ -45,6 +54,10 @@ function readRouteOptions(c: Context) {
 
 const EntityIdParamsSchema = z.object({
 	id: z.string().uuid(),
+});
+
+const EntityAliasParamsSchema = EntityIdParamsSchema.extend({
+	aliasId: z.string().uuid(),
 });
 
 export function registerEntityRoutes(app: ApiApp): void {
@@ -145,6 +158,56 @@ export function registerEntityRoutes(app: ApiApp): void {
 				readRouteOptions(c),
 			);
 			EntityMergeResponseSchema.parse(response);
+			return c.json(response, 200);
+		},
+	);
+
+	registerOpenApiRoute(
+		app,
+		{
+			method: 'post',
+			path: '/api/entities/{id}/aliases',
+			operationId: 'addEntityAlias',
+			tags: ['Entities'],
+			security: AUTH_SECURITY,
+			request: {
+				params: EntityIdParamsSchema,
+				body: jsonRequestBody(CreateEntityAliasRequestSchema, 'New alias'),
+			},
+			responses: {
+				201: jsonResponse(EntityAliasDetailResponseSchema, 'Added alias'),
+				...COMMON_ERROR_RESPONSES,
+			},
+		},
+		async (c) => {
+			const { id } = EntityIdParamsSchema.parse({ id: c.req.param('id') });
+			const { alias } = CreateEntityAliasRequestSchema.parse(await readJsonBody(c));
+			const response = await addEntityAlias(id, alias, readRouteOptions(c));
+			EntityAliasDetailResponseSchema.parse(response);
+			return c.json(response, 201);
+		},
+	);
+
+	registerOpenApiRoute(
+		app,
+		{
+			method: 'delete',
+			path: '/api/entities/{id}/aliases/{aliasId}',
+			operationId: 'removeEntityAlias',
+			tags: ['Entities'],
+			security: AUTH_SECURITY,
+			request: {
+				params: EntityAliasParamsSchema,
+			},
+			responses: {
+				200: jsonResponse(EntityAliasDetailResponseSchema, 'Removed alias'),
+				...COMMON_ERROR_RESPONSES,
+			},
+		},
+		async (c) => {
+			const { id, aliasId } = EntityAliasParamsSchema.parse({ id: c.req.param('id'), aliasId: c.req.param('aliasId') });
+			const response = await removeEntityAlias(id, aliasId, readRouteOptions(c));
+			EntityAliasDetailResponseSchema.parse(response);
 			return c.json(response, 200);
 		},
 	);

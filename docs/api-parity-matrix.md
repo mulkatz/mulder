@@ -158,7 +158,7 @@ This list is based on `apps/api/src/routes/*` and `apps/api/src/app.ts`.
 
 | Capability | CLI/core status | HTTP status | App status | Gap |
 | --- | --- | --- | --- | --- |
-| Entities | `entity list/show/merge/aliases` CLI and repositories exist. | Entity list/detail/edges/merge routes exist. | List, detail, similar entities and merge active at `/entities`. | Alias add/remove is CLI-only. |
+| Entities | `entity list/show/merge/aliases` CLI and repositories exist. | Entity list/detail/edges/merge and alias routes exist. | List, detail, similar entities, merge and alias editing active at `/entities`. | None for the current CLI scope. |
 | Relationships | Edge repository and graph step exist. | Entity-local edges route exists. | Active per entity. | Need aggregate/batched graph read model for Knowledge Map. |
 | Knowledge Map | Graph step and repositories exist. | No graph aggregate route. | Disabled. | Need scoped graph query/read model with pagination/limits. |
 | Claim Registry | Knowledge assertions exist. | Claim list/detail/source/story routes are mounted. | Active at `/claims`. | Need offsets/citation anchors later. |

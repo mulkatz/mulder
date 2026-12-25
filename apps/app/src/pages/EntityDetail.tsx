@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
+import { EntityAliasEditor } from '@/components/EntityAliasEditor';
 import { InspectorPanel, InspectorSection } from '@/components/InspectorPanel';
 import { PageHeader } from '@/components/PageHeader';
 import { QueryNotice } from '@/components/QueryNotice';
@@ -186,9 +187,13 @@ function EntityWorkspace({ entityId }: { entityId: string }) {
 							</InspectorSection>
 						) : null}
 						<InspectorSection title={t('entities.aliases')}>
-							<p className="text-sm text-text">
-								{aliases.length > 0 ? aliases.map((alias) => alias.alias).join(', ') : t('entities.noAliases')}
-							</p>
+							{isOperator ? (
+								<EntityAliasEditor aliases={aliases} entityId={entity.id} />
+							) : (
+								<p className="text-sm text-text">
+									{aliases.length > 0 ? aliases.map((alias) => alias.alias).join(', ') : t('entities.noAliases')}
+								</p>
+							)}
 						</InspectorSection>
 						{mergedEntities.length > 0 ? (
 							<InspectorSection title={t('entities.mergedEntities')}>

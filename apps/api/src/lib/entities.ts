@@ -5,9 +5,11 @@ import {
 	countEntities,
 	countProcessedSources,
 	createChildLogger,
+	createEntityAlias,
 	createLogger,
 	DATABASE_ERROR_CODES,
 	DatabaseError,
+	deleteEntityAlias,
 	type Entity,
 	type EntityAlias,
 	type EntityEdge,
@@ -31,6 +33,7 @@ import {
 import type pg from 'pg';
 import type { AuthPrincipal } from '../middleware/auth.js';
 import type {
+	EntityAliasDetailResponse,
 	EntityAliasResponse,
 	EntityDetailResponse,
 	EntityEdgeResponse,
@@ -332,6 +335,44 @@ export async function getEntityEdges(
 	);
 
 	return response;
+}
+
+export async function addEntityAlias(
+	entityId: string,
+	alias: string,
+	options?: RouteAccessOptions,
+): Promise<EntityAliasDetailResponse> {
+	assertOperatorPrincipal(options?.authPrincipal, 'entity curation');
+	const { pool } = resolveContext();
+	const entity = await requireEntityById(pool, entityId);
+	const existing = await findAliasesByEntityId(pool, entityId, { includeDeleted: true });
+	// The upsert would overwrite the sensitivity of an existing alias.
+	if (existing.some((item) => item.alias === alias)) {
+		throw new MulderError(`Alias already exists: ${alias}`, 'ENTITY_ALIAS_CONFLICT', { context: { id: entityId } });
+	}
+	const created = await createEntityAlias(pool, {
+		entityId,
+		alias,
+		source: 'manual',
+		sensitivityLevel: entity.sensitivityLevel,
+	});
+	return { data: mapAlias(created) };
+}
+
+export async function removeEntityAlias(
+	entityId: string,
+	aliasId: string,
+	options?: RouteAccessOptions,
+): Promise<EntityAliasDetailResponse> {
+	assertOperatorPrincipal(options?.authPrincipal, 'entity curation');
+	const { pool } = resolveContext();
+	const alias = (await findAliasesByEntityId(pool, entityId)).find((item) => item.id === aliasId);
+	if (!alias || !(await deleteEntityAlias(pool, aliasId))) {
+		throw new DatabaseError(`Alias not found: ${aliasId}`, DATABASE_ERROR_CODES.DB_NOT_FOUND, {
+			context: { id: aliasId },
+		});
+	}
+	return { data: mapAlias(alias) };
 }
 
 export async function mergeEntities(
