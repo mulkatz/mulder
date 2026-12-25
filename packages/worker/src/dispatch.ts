@@ -66,6 +66,7 @@ import {
 	type PipelineRunOptions,
 	withCrossFormatDedupMetadata,
 } from '@mulder/pipeline';
+import { bootstrapTaxonomy } from '@mulder/taxonomy';
 import type pg from 'pg';
 import {
 	type DocumentUploadFinalizeJobPayload,
@@ -1133,6 +1134,10 @@ export const dispatchJob: WorkerDispatchFn = async (job, context) => {
 			const result = await executeAnalyze({ full: true }, config, services, pool, log);
 			assertStepSucceeded(job, 'analyze', result.status);
 			return { outcome: result.status, processed: result.metadata.items_processed };
+		}
+		case 'taxonomy_bootstrap': {
+			const result = await bootstrapTaxonomy({ pool, llm: services.llm, config, logger: log });
+			return { created: result.entriesCreated, updated: result.entriesUpdated };
 		}
 		case 'pipeline_run': {
 			const runOptions: PipelineRunOptions = {

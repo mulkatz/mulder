@@ -982,6 +982,22 @@ export interface TaxonomyEntryRecord {
 	updated_at: string;
 }
 
+export interface TaxonomyImportResponse {
+	data: {
+		created: number;
+		updated: number;
+		deleted: number;
+		unchanged: number;
+		changes: Array<{
+			action: 'created' | 'updated' | 'deleted';
+			entity_type: string;
+			canonical_name: string;
+			details: string | null;
+		}>;
+		warnings: string[];
+	};
+}
+
 export interface TaxonomyListResponse {
 	data: TaxonomyEntryRecord[];
 	meta: { count: number; limit: number; offset: number };

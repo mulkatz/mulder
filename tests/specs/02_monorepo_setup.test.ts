@@ -108,7 +108,7 @@ describe('Spec 02: Monorepo Setup', () => {
 		'packages/pipeline': ['@mulder/core', '@mulder/retrieval', '@mulder/taxonomy'],
 		'packages/retrieval': ['@mulder/core'],
 		'packages/taxonomy': ['@mulder/core'],
-		'packages/worker': ['@mulder/core', '@mulder/pipeline'],
+		'packages/worker': ['@mulder/core', '@mulder/pipeline', '@mulder/taxonomy'],
 		'packages/evidence': ['@mulder/pipeline'],
 		'apps/cli': [
 			'@mulder/core',
