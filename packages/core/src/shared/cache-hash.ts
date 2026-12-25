@@ -21,6 +21,8 @@ export interface CacheKeyParams {
 	prompt: string;
 	schema?: Record<string, unknown>;
 	systemInstruction?: string;
+	/** Content hashes of attached files, so that pages with the same prompt stay apart. */
+	media?: string[];
 }
 
 // ────────────────────────────────────────────────────────────

@@ -18,6 +18,7 @@
  * @see docs/functional-spec.md §4.8
  */
 
+import { createHash } from 'node:crypto';
 import type { GoogleGenAI } from '@google/genai';
 import pLimit from 'p-limit';
 import type { LlmCache } from './llm-cache.js';
@@ -99,6 +100,10 @@ function toRecord(value: unknown): Record<string, unknown> {
 	return {};
 }
 
+function hashMedia(media?: Array<{ data: Buffer }>): string[] | undefined {
+	return media?.length ? media.map(({ data }) => createHash('sha256').update(data).digest('hex')) : undefined;
+}
+
 /**
  * Builds the contents parameter for generateContent.
  * Returns a simple string for text-only, or structured parts for multimodal.
@@ -153,6 +158,7 @@ export function createVertexClient(ai: GoogleGenAI, options: VertexClientOptions
 					prompt: opts.prompt,
 					schema: opts.schema,
 					systemInstruction: opts.systemInstruction,
+					media: hashMedia(opts.media),
 				});
 
 				const cached = cache.get(cacheKey);
@@ -245,6 +251,7 @@ export function createVertexClient(ai: GoogleGenAI, options: VertexClientOptions
 					model: generationModel,
 					prompt: opts.prompt,
 					systemInstruction: opts.systemInstruction,
+					media: hashMedia(opts.media),
 				});
 
 				const cached = cache.get(cacheKey);

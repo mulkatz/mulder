@@ -1,5 +1,9 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { GoogleGenAI } from '@google/genai';
 import { describe, expect, it, vi } from 'vitest';
+import { createLlmCache } from './llm-cache.js';
 import { createLogger } from './shared/logger.js';
 import { createVertexClient } from './vertex.js';
 
@@ -36,5 +40,28 @@ describe('createVertexClient', () => {
 		expect(models).toEqual(Array(4).fill('configured-model'));
 		expect(embedding.embedContent).toHaveBeenCalledOnce();
 		expect(generation.embedContent).not.toHaveBeenCalled();
+	});
+
+	it('does not reuse a cached answer for another page image', async () => {
+		const generation = fakeAi();
+		const directory = mkdtempSync(join(tmpdir(), 'mulder-cache-'));
+		const logger = createLogger({ level: 'silent' });
+		const client = createVertexClient(generation.ai, {
+			model: 'configured-model',
+			maxConcurrentRequests: 1,
+			requestTimeoutMs: 1000,
+			cache: createLlmCache(join(directory, 'cache.db'), logger),
+			logger,
+		});
+		const page = (content: string) => [{ mimeType: 'image/png', data: Buffer.from(content) }];
+
+		await client.generateText({ prompt: 'p', media: page('one') });
+		await client.generateText({ prompt: 'p', media: page('one') });
+		await client.generateText({ prompt: 'p', media: page('two') });
+		await client.generateStructured({ prompt: 'p', schema: {}, media: page('one') });
+		await client.generateStructured({ prompt: 'p', schema: {}, media: page('two') });
+
+		expect(generation.generateContent).toHaveBeenCalledTimes(4);
+		rmSync(directory, { force: true, recursive: true });
 	});
 });
