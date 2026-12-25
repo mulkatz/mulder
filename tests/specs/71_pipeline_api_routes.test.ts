@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -464,5 +464,72 @@ describe('Spec 71 — Async Pipeline API Routes', () => {
 			 WHERE run_id = '${body.data.run_id}' AND source_id = '${sourceRow}';`,
 		);
 		expect(pipelineRunSource).toBe('extract|completed');
+	});
+
+	it('members cannot start, retry or reprocess pipeline work', async () => {
+		const userId = randomUUID();
+		const token = randomUUID();
+		const tokenHash = createHash('sha256').update(`test-session-secret:${token}`).digest('hex');
+		db.runSql(
+			[
+				`INSERT INTO api_users (id, email, password_hash, role) VALUES ('${userId}', '${userId}@example.test', 'test-hash', 'member')`,
+				`INSERT INTO api_sessions (user_id, token_hash, expires_at) VALUES ('${userId}', '${tokenHash}', now() + interval '1 hour')`,
+			].join('; '),
+		);
+		const sourceId = randomUUID();
+		insertFailedPipelineStep(sourceId, 'extract');
+
+		for (const path of ['run', 'retry', 'reprocess']) {
+			const response = await app.request(`http://localhost/api/pipeline/${path}`, {
+				method: 'POST',
+				headers: { Cookie: `mulder_session=${token}`, 'Content-Type': 'application/json' },
+				body: JSON.stringify({ source_id: sourceId, force: true }),
+			});
+			expect(response.status, path).toBe(403);
+		}
+		expect(db.runSql('SELECT COUNT(*) FROM jobs;')).toBe('0');
+	});
+
+	it('reprocess queues only sources whose configuration changed, from the first affected step', async () => {
+		const hashes = coreModule.getAllStepConfigHashes(coreModule.loadConfig(EXAMPLE_CONFIG));
+		const seedProcessed = (stale?: string): string => {
+			const sourceId = randomUUID();
+			insertSourceRow(sourceId);
+			db.runSql(
+				[
+					`UPDATE sources SET source_type = 'text', status = 'graphed' WHERE id = '${sourceId}'`,
+					...Object.entries(hashes).map(([step, hash]) =>
+						// Text sources never run segment, so the pipeline records that skip without a hash.
+						step === 'segment'
+							? `INSERT INTO source_steps (source_id, step_name, status) VALUES ('${sourceId}', 'segment', 'skipped')`
+							: `INSERT INTO source_steps (source_id, step_name, status, config_hash) VALUES ('${sourceId}', '${step}', 'completed', '${step === stale ? 'old' : hash}')`,
+					),
+				].join('; '),
+			);
+			return sourceId;
+		};
+		seedProcessed();
+		const changed = seedProcessed('enrich');
+
+		const plan = await app.request('http://localhost/api/pipeline/reprocess-plan', {
+			headers: { Authorization: 'Bearer test-api-key' },
+		});
+		expect(await plan.json()).toMatchObject({
+			data: { sources: [{ source_id: changed, from: 'enrich' }], in_progress: 0 },
+		});
+
+		const started = await apiPost(app, '/api/pipeline/reprocess', {});
+		expect(started.status).toBe(202);
+		expect(await started.json()).toEqual({ data: { queued: 1, not_queued: 0, budget_exceeded: false } });
+		expect(readJsonCell('SELECT payload::text FROM jobs;')).toMatchObject({
+			sourceId: changed,
+			from: 'enrich',
+			// Without a stop, every source would run its own archive-wide analysis.
+			upTo: 'graph',
+			force: true,
+		});
+
+		const repeated = await apiPost(app, '/api/pipeline/reprocess', {});
+		expect(await repeated.json()).toEqual({ data: { queued: 0, not_queued: 0, budget_exceeded: false } });
 	});
 });

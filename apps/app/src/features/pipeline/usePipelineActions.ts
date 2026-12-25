@@ -1,5 +1,6 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/lib/api-client';
+import type { ReprocessPlanResponse, ReprocessResponse } from '@/lib/api-types';
 
 export type PipelineRestartStep = 'quality' | 'extract' | 'segment' | 'enrich' | 'embed' | 'graph';
 
@@ -35,5 +36,24 @@ export function useRunPipeline(sourceId?: string) {
 			});
 		},
 		onSuccess: () => invalidatePipelineQueries(queryClient, sourceId),
+	});
+}
+
+export function useReprocessPlan() {
+	return useQuery({
+		queryFn: () => apiFetch<ReprocessPlanResponse>('/api/pipeline/reprocess-plan'),
+		queryKey: ['pipeline', 'reprocess-plan'],
+		staleTime: 0,
+	});
+}
+
+export function useStartReprocess() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: () => apiFetch<ReprocessResponse>('/api/pipeline/reprocess', { method: 'POST' }),
+		onSuccess: () => {
+			invalidatePipelineQueries(queryClient);
+			void queryClient.invalidateQueries({ queryKey: ['pipeline'] });
+		},
 	});
 }

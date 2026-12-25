@@ -185,6 +185,10 @@ function getDirtyTrackedStepReason(
 	currentHash: string,
 ): ReprocessPlanReason | null {
 	const storedStep = findStoredStep(steps, stepName);
+	// Steps that do not apply to a source type are recorded as skipped without a hash.
+	if (storedStep?.status === 'skipped' && !storedStep.configHash) {
+		return null;
+	}
 	if (!storedStep?.configHash) {
 		return 'missing-history';
 	}
