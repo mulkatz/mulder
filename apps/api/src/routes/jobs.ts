@@ -1,10 +1,12 @@
 import type { Context } from 'hono';
+import { retryJob } from '../lib/job-retry.js';
 import { getJobStatusById, listRecentJobs } from '../lib/job-status.js';
 import {
 	JobDetailParamsSchema,
 	JobDetailResponseSchema,
 	JobListQuerySchema,
 	JobListResponseSchema,
+	JobRetryResponseSchema,
 } from './jobs.schemas.js';
 import { type ApiApp, AUTH_SECURITY, COMMON_ERROR_RESPONSES, jsonResponse, registerOpenApiRoute } from './openapi.js';
 
@@ -68,6 +70,30 @@ export function registerJobRoutes(app: ApiApp): void {
 			const response = await getJobStatusById(id, readRouteOptions(c));
 			JobDetailResponseSchema.parse(response);
 			return c.json(response, 200);
+		},
+	);
+
+	registerOpenApiRoute(
+		app,
+		{
+			method: 'post',
+			path: '/api/jobs/{id}/retry',
+			operationId: 'retryJob',
+			tags: ['Jobs'],
+			security: AUTH_SECURITY,
+			request: {
+				params: JobDetailParamsSchema,
+			},
+			responses: {
+				202: jsonResponse(JobRetryResponseSchema, 'Retry accepted'),
+				...COMMON_ERROR_RESPONSES,
+			},
+		},
+		async (c) => {
+			const { id } = JobDetailParamsSchema.parse({ id: c.req.param('id') });
+			const response = await retryJob(id, c.get('authPrincipal'));
+			JobRetryResponseSchema.parse(response);
+			return c.json(response, 202);
 		},
 	);
 }

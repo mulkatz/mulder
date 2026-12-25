@@ -136,6 +136,10 @@ function matchesDeadLetterRetryFilter(job: Job, filter?: DeadLetterRetryFilter):
 		return true;
 	}
 
+	if (filter.jobId && job.id !== filter.jobId) {
+		return false;
+	}
+
 	if (filter.documentId && resolveDeadLetterDocumentId(job) !== filter.documentId) {
 		return false;
 	}

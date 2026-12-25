@@ -32,6 +32,13 @@ export const JobDetailParamsSchema = z.object({
 	id: z.string().uuid(),
 });
 
+export const JobRetryResponseSchema = z.object({
+	data: z.object({ job_id: z.string().uuid() }),
+	links: z.object({ status: z.string() }),
+});
+
+export type JobRetryResponse = z.infer<typeof JobRetryResponseSchema>;
+
 export const JobSummarySchema = z.object({
 	id: z.string().uuid(),
 	type: z.string(),

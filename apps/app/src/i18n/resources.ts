@@ -677,7 +677,6 @@ export const resources = {
 				collapseDetails: 'Collapse document details',
 				retry: 'Retry',
 				retryProcessing: 'Retry processing',
-				retryUnavailableTitle: 'Retry will be enabled after a safe retry action is exposed for this document.',
 				continueAnalyze: 'Continue analysis',
 				restart: 'Restart',
 				restartFailedStep: 'Restart failed step',
@@ -1748,8 +1747,6 @@ export const resources = {
 				collapseDetails: 'Dokumentdetails einklappen',
 				retry: 'Erneut versuchen',
 				retryProcessing: 'Verarbeitung erneut starten',
-				retryUnavailableTitle:
-					'Erneut starten wird aktiviert, sobald eine sichere Aktion für dieses Dokument verfügbar ist.',
 				continueAnalyze: 'Analyse fortsetzen',
 				restart: 'Neu starten',
 				restartFailedStep: 'Fehlgeschlagenen Schritt neu starten',
