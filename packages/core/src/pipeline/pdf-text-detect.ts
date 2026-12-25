@@ -44,6 +44,19 @@ export interface NativeTextDetectOptions {
 
 const DEFAULT_MIN_CHARS_PER_PAGE = 50;
 
+/** Clean digital text scores above 0.9, the OCR layers of old scans mostly below 0.6. */
+const MIN_LEGIBLE_SHARE = 0.75;
+
+/**
+ * Tells readable text from the character noise that old OCR layers leave in scanned PDFs.
+ * Measures the share of characters that belong to words or numbers. Works for any language.
+ */
+export function isLegibleText(text: string): boolean {
+	const total = text.replace(/\s/g, '').length;
+	const legible = (text.match(/\p{L}{3,}|\p{N}{2,}/gu) ?? []).join('').length;
+	return total > 0 && legible / total >= MIN_LEGIBLE_SHARE;
+}
+
 // ────────────────────────────────────────────────────────────
 // Detection function
 // ────────────────────────────────────────────────────────────
@@ -53,8 +66,8 @@ const DEFAULT_MIN_CHARS_PER_PAGE = 50;
  *
  * Uses pdf-parse to extract text per page. A page is considered
  * "has text" if it contains more than `minCharsPerPage` non-whitespace
- * characters (default: 50). This filters out page numbers, headers,
- * and OCR noise.
+ * characters (default: 50) and is legible. This filters out page numbers,
+ * headers, and the OCR layers of old scans.
  *
  * If pdf-parse throws (corrupt PDF, empty buffer), the error is caught,
  * a warning is logged, and a zero-result is returned.
@@ -98,7 +111,7 @@ export async function detectNativeText(
 
 		for (const page of textResult.pages) {
 			const nonWhitespaceCount = page.text.replace(/\s/g, '').length;
-			if (nonWhitespaceCount >= minChars) {
+			if (nonWhitespaceCount >= minChars && isLegibleText(page.text)) {
 				pagesWithText++;
 			}
 		}

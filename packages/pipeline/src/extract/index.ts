@@ -13,6 +13,8 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import type {
 	CompactDocumentQualitySummary,
@@ -41,6 +43,7 @@ import {
 	findSourceByHash,
 	findSourceById,
 	getStepConfigHash,
+	isLegibleText,
 	renderPrompt,
 	resetPipelineStep,
 	updateSource,
@@ -106,6 +109,8 @@ export type {
 
 const STEP_NAME = 'extract';
 
+const PDFJS_WASM_DIRECTORY = `${join(dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json')), 'wasm')}/`;
+
 function mergeQualitySummary(
 	metadata: Record<string, unknown>,
 	qualitySummary?: CompactDocumentQualitySummary | null,
@@ -160,7 +165,7 @@ export function backfillSparseDocumentAiPagesFromNative(input: {
 	for (const page of input.pages) {
 		const nativeText = input.nativePageTexts[page.pageNumber - 1]?.trim() ?? '';
 		const nativeLength = normalizedTextLength(nativeText);
-		if (nativeLength < minNativeChars) continue;
+		if (nativeLength < minNativeChars || !isLegibleText(nativeText)) continue;
 
 		const documentAiLength = normalizedTextLength(page.text);
 		const sparseByAbsoluteSize = documentAiLength <= maxDocumentAiChars;
@@ -196,7 +201,7 @@ export function backfillSparseDocumentAiPagesFromNative(input: {
  * and returns an empty array so downstream steps can continue with
  * text-only processing.
  */
-async function renderPageImages(pdfBuffer: Buffer, logger: Logger): Promise<Buffer[]> {
+export async function renderPageImages(pdfBuffer: Buffer, logger: Logger): Promise<Buffer[]> {
 	try {
 		// Dynamic imports keep pdfjs-dist out of the cold-start path for
 		// callers that never reach this branch.
@@ -207,6 +212,8 @@ async function renderPageImages(pdfBuffer: Buffer, logger: Logger): Promise<Buff
 			data: new Uint8Array(pdfBuffer),
 			useSystemFonts: true,
 			isEvalSupported: false,
+			// Without the decoder, scans stored as JPEG 2000 render as blank pages.
+			wasmUrl: PDFJS_WASM_DIRECTORY,
 		});
 		const doc = await loadingTask.promise;
 
@@ -1914,29 +1921,37 @@ function getNumber(obj: Record<string, unknown>, key: string, fallback: number):
 	return fallback;
 }
 
-function collectTextFields(value: unknown, texts: string[] = []): string[] {
-	if (typeof value === 'string') {
-		const text = value.trim();
-		if (text.length > 0) {
-			texts.push(text);
-		}
-		return texts;
-	}
+interface LayoutTextRun {
+	text: string;
+	pageStart: number;
+	pageEnd: number;
+}
+
+/**
+ * Flattens a Layout Parser block. Headings, tables and lists hold their content as nested
+ * blocks with page spans of their own, so every text goes to the pages of its closest block.
+ */
+function collectLayoutText(value: unknown, pageStart: number, pageEnd: number, runs: LayoutTextRun[] = []) {
 	if (Array.isArray(value)) {
-		for (const item of value) {
-			collectTextFields(item, texts);
-		}
-		return texts;
+		for (const item of value) collectLayoutText(item, pageStart, pageEnd, runs);
+		return runs;
 	}
-	if (!isRecord(value)) return texts;
-	for (const [key, nested] of Object.entries(value)) {
-		if (key === 'text' || key.endsWith('Text')) {
-			collectTextFields(nested, texts);
-		} else if (key.endsWith('Block') || key.endsWith('Blocks') || key === 'cells' || key === 'rows') {
-			collectTextFields(nested, texts);
-		}
+	if (!isRecord(value)) return runs;
+
+	let start = pageStart;
+	let end = pageEnd;
+	if (isRecord(value.pageSpan)) {
+		start = Math.max(1, getNumber(value.pageSpan, 'pageStart', 1));
+		end = Math.max(start, getNumber(value.pageSpan, 'pageEnd', start));
 	}
-	return texts;
+
+	if (typeof value.text === 'string' && value.text.trim().length > 0) {
+		// The span of a heading covers its section, but its own text stands only on the first page.
+		const hasNestedBlocks = Array.isArray(value.blocks) && value.blocks.length > 0;
+		runs.push({ text: value.text.trim(), pageStart: start, pageEnd: hasNestedBlocks ? start : end });
+	}
+	for (const nested of Object.values(value)) collectLayoutText(nested, start, end, runs);
+	return runs;
 }
 
 function parseDocumentLayoutResult(document: Record<string, unknown>, pageNumbers?: number[]): ParsedDocumentAiPage[] {
@@ -1947,17 +1962,9 @@ function parseDocumentLayoutResult(document: Record<string, unknown>, pageNumber
 	const blocksByPage = new Map<number, LayoutBlock[]>();
 	let maxPage = 0;
 
-	for (const rawBlock of rawBlocks) {
-		if (!isRecord(rawBlock)) continue;
-		const pageSpan = isRecord(rawBlock.pageSpan) ? rawBlock.pageSpan : {};
-		const pageStart = Math.max(1, getNumber(pageSpan, 'pageStart', 1));
-		const pageEnd = Math.max(pageStart, getNumber(pageSpan, 'pageEnd', pageStart));
+	for (const { text, pageStart, pageEnd } of collectLayoutText(rawBlocks, 1, 1)) {
 		const mappedStart = pageNumbers?.[pageStart - 1] ?? pageStart;
 		const mappedEnd = pageNumbers ? (pageNumbers[pageEnd - 1] ?? mappedStart) : pageEnd;
-		const text = Array.from(new Set(collectTextFields(rawBlock)))
-			.join('\n')
-			.trim();
-		if (text.length === 0) continue;
 
 		for (let pageNumber = mappedStart; pageNumber <= mappedEnd; pageNumber += 1) {
 			const blocks = blocksByPage.get(pageNumber) ?? [];
