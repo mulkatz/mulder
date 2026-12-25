@@ -495,7 +495,8 @@ export function createGcpServices(config: MulderConfig, logger: Logger): Service
 	// Initialize SDK clients via connection manager
 	const storageClient = getStorageClient();
 	const documentAiClient = getDocumentAIClient(processorLocation);
-	const ai = getGenAI(projectId, region);
+	const ai = getGenAI(projectId, config.vertex.location);
+	const embeddingAi = getGenAI(projectId, region);
 	const firestoreClient = getFirestoreClient(projectId);
 
 	// Embedding config with defaults
@@ -512,6 +513,8 @@ export function createGcpServices(config: MulderConfig, logger: Logger): Service
 
 	// Create VertexClient with concurrency limiter and optional cache
 	const vertexClient = createVertexClient(ai, {
+		model: config.vertex.model,
+		embeddingAi,
 		maxConcurrentRequests: config.vertex.max_concurrent_requests,
 		requestTimeoutMs: config.vertex.request_timeout_ms,
 		cache,

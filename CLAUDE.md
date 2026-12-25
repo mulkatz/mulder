@@ -30,7 +30,7 @@ The roadmap is the source of truth for what's been built. Always check it before
 - **Monorepo**: pnpm + Turborepo
 - **Infra**: Terraform, modular (`terraform/modules/`)
 - **OCR**: Document AI Layout Parser → Structured JSON with spatial data. Gemini Vision fallback for low-confidence pages (circuit breaker at `max_vision_pages`)
-- **LLM**: Gemini 2.5 Flash via Vertex AI — structured output for extraction. Only LLM provider (native PDF support + structured output)
+- **LLM**: Gemini 3.5 Flash-Lite via Vertex AI (`vertex.model`, `vertex.location`) — structured output for extraction. Only LLM provider (native PDF support + structured output)
 - **Embeddings**: `text-embedding-004` — multilingual (100+ languages), 768-dim via Matryoshka `outputDimensionality` API parameter. NEVER truncate vectors manually.
 - **Database**: Cloud SQL PostgreSQL — single instance for ALL data paradigms:
   - Vector Search: `pgvector` extension (HNSW index, not ivfflat)

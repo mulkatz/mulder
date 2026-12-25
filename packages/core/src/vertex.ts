@@ -38,6 +38,10 @@ import type {
 
 /** Configuration for the Vertex AI client wrapper. */
 export interface VertexClientOptions {
+	/** Gemini model used for every generation and token-count call. */
+	model: string;
+	/** Client for embedding calls, which may live on another endpoint than Gemini. Default: the main client. */
+	embeddingAi?: GoogleGenAI;
 	/** Maximum concurrent Vertex AI requests per worker process. Default: 2. */
 	maxConcurrentRequests: number;
 	/** Hard timeout for a single Vertex request. */
@@ -65,8 +69,6 @@ export interface VertexClient {
 // ────────────────────────────────────────────────────────────
 // Helpers
 // ────────────────────────────────────────────────────────────
-
-const DEFAULT_MODEL = 'gemini-2.5-flash';
 
 class VertexRequestTimeoutError extends Error {
 	constructor(timeoutMs: number) {
@@ -134,11 +136,11 @@ function buildContents(
  * @returns A `VertexClient` with all Vertex AI methods.
  */
 export function createVertexClient(ai: GoogleGenAI, options: VertexClientOptions): VertexClient {
-	const { maxConcurrentRequests, requestTimeoutMs, cache, logger } = options;
+	const { model: generationModel, embeddingAi = ai, maxConcurrentRequests, requestTimeoutMs, cache, logger } = options;
 	const limiter = pLimit(maxConcurrentRequests);
 
 	logger.debug(
-		{ maxConcurrentRequests, requestTimeoutMs, cacheEnabled: cache !== undefined },
+		{ model: generationModel, maxConcurrentRequests, requestTimeoutMs, cacheEnabled: cache !== undefined },
 		'VertexClient: initialized',
 	);
 
@@ -147,7 +149,7 @@ export function createVertexClient(ai: GoogleGenAI, options: VertexClientOptions
 			// Check cache first (if enabled)
 			if (cache) {
 				const cacheKey = computeCacheKey({
-					model: DEFAULT_MODEL,
+					model: generationModel,
 					prompt: opts.prompt,
 					schema: opts.schema,
 					systemInstruction: opts.systemInstruction,
@@ -171,7 +173,7 @@ export function createVertexClient(ai: GoogleGenAI, options: VertexClientOptions
 							const contents = buildContents(opts.prompt, opts.media);
 							return withTimeout(
 								ai.models.generateContent({
-									model: DEFAULT_MODEL,
+									model: generationModel,
 									contents,
 									config: {
 										responseMimeType: 'application/json',
@@ -194,7 +196,7 @@ export function createVertexClient(ai: GoogleGenAI, options: VertexClientOptions
 
 					cache.set(cacheKey, {
 						response: responseText,
-						model: DEFAULT_MODEL,
+						model: generationModel,
 						tokens_saved: tokensSaved,
 					});
 
@@ -211,7 +213,7 @@ export function createVertexClient(ai: GoogleGenAI, options: VertexClientOptions
 						const contents = buildContents(opts.prompt, opts.media);
 						return withTimeout(
 							ai.models.generateContent({
-								model: DEFAULT_MODEL,
+								model: generationModel,
 								contents,
 								config: {
 									responseMimeType: 'application/json',
@@ -240,7 +242,7 @@ export function createVertexClient(ai: GoogleGenAI, options: VertexClientOptions
 			// Check cache first (if enabled)
 			if (cache) {
 				const cacheKey = computeCacheKey({
-					model: DEFAULT_MODEL,
+					model: generationModel,
 					prompt: opts.prompt,
 					systemInstruction: opts.systemInstruction,
 				});
@@ -259,7 +261,7 @@ export function createVertexClient(ai: GoogleGenAI, options: VertexClientOptions
 						async () => {
 							const contents = buildContents(opts.prompt, opts.media);
 							return ai.models.generateContent({
-								model: DEFAULT_MODEL,
+								model: generationModel,
 								contents,
 								config: {
 									systemInstruction: opts.systemInstruction,
@@ -278,7 +280,7 @@ export function createVertexClient(ai: GoogleGenAI, options: VertexClientOptions
 
 					cache.set(cacheKey, {
 						response: text,
-						model: DEFAULT_MODEL,
+						model: generationModel,
 						tokens_saved: tokensSaved,
 					});
 
@@ -291,7 +293,7 @@ export function createVertexClient(ai: GoogleGenAI, options: VertexClientOptions
 					async () => {
 						const contents = buildContents(opts.prompt, opts.media);
 						return ai.models.generateContent({
-							model: DEFAULT_MODEL,
+							model: generationModel,
 							contents,
 							config: {
 								systemInstruction: opts.systemInstruction,
@@ -333,7 +335,7 @@ export function createVertexClient(ai: GoogleGenAI, options: VertexClientOptions
 						}
 
 						return ai.models.generateContent({
-							model: DEFAULT_MODEL,
+							model: generationModel,
 							contents: opts.prompt,
 							config: requestConfig,
 						});
@@ -381,7 +383,7 @@ export function createVertexClient(ai: GoogleGenAI, options: VertexClientOptions
 					const response = await withRetry(
 						async () => {
 							return withTimeout(
-								ai.models.embedContent({
+								embeddingAi.models.embedContent({
 									model,
 									contents: texts,
 									config: {
@@ -418,7 +420,7 @@ export function createVertexClient(ai: GoogleGenAI, options: VertexClientOptions
 				const response = await withRetry(
 					async () => {
 						return withTimeout(
-							ai.models.embedContent({
+							embeddingAi.models.embedContent({
 								model,
 								contents: texts,
 								config: {
@@ -448,7 +450,7 @@ export function createVertexClient(ai: GoogleGenAI, options: VertexClientOptions
 				const response = await withRetry(
 					async () => {
 						return ai.models.countTokens({
-							model: DEFAULT_MODEL,
+							model: generationModel,
 							contents: text,
 						});
 					},

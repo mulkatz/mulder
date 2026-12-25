@@ -426,6 +426,8 @@ pipeline:
 
 # --- Vertex AI ---
 vertex:
+  model: "gemini-3.5-flash-lite"         # Gemini model for all generation calls; check Google's retirement dates
+  location: "eu"                         # Gemini endpoint: eu | us | global | a region (embeddings use gcp.region)
   max_concurrent_requests: 2             # Per-worker process Vertex AI concurrency limit (1-20)
   request_timeout_ms: 120000             # Hard timeout for one Vertex/Gemini request
 

@@ -461,6 +461,8 @@ export const CONFIG_DEFAULTS = {
 	},
 
 	vertex: {
+		model: 'gemini-3.5-flash-lite',
+		location: 'eu',
 		max_concurrent_requests: 2,
 		request_timeout_ms: 120_000,
 	},

@@ -180,7 +180,7 @@ Everything beyond `project` and `ontology` has sensible defaults. See [`mulder.c
 | **Monorepo** | pnpm + Turborepo |
 | **Infrastructure** | Terraform (modular) |
 | **OCR** | Document AI Layout Parser |
-| **LLM** | Gemini 2.5 Flash (Vertex AI) |
+| **LLM** | Gemini 3.5 Flash-Lite (Vertex AI, set by `vertex.model`) |
 | **Embeddings** | text-embedding-004 (768-dim Matryoshka) |
 | **Database** | Cloud SQL PostgreSQL |
 | **Search** | pgvector (HNSW) + tsvector (BM25) + recursive CTEs |

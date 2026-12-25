@@ -24,7 +24,7 @@ export type DocumentAiLocation = 'eu' | 'us';
 
 let storageClient: Storage | undefined;
 const documentAiClients = new Map<DocumentAiLocation, DocumentProcessorServiceClient>();
-let genAiClient: GoogleGenAI | undefined;
+const genAiClients = new Map<string, GoogleGenAI>();
 let firestoreClient: Firestore | undefined;
 
 /**
@@ -59,14 +59,25 @@ export function getDocumentAIClient(location: DocumentAiLocation): DocumentProce
 }
 
 /**
- * Returns a lazily-initialized Google GenAI client (Vertex AI backend).
- * Requires project and location from config at init time.
+ * Returns a lazily-initialized Google GenAI client (Vertex AI backend), one per
+ * project and location.
+ *
+ * The SDK derives a regional hostname for `eu`, which does not exist: the EU
+ * multi-region is only served from its own `rep` endpoint.
  */
 export function getGenAI(project: string, location: string): GoogleGenAI {
-	if (!genAiClient) {
-		genAiClient = new GoogleGenAI({ vertexai: true, project, location });
+	const key = `${project}/${location}`;
+	let client = genAiClients.get(key);
+	if (!client) {
+		client = new GoogleGenAI({
+			vertexai: true,
+			project,
+			location,
+			...(location === 'eu' ? { httpOptions: { baseUrl: 'https://aiplatform.eu.rep.googleapis.com/' } } : {}),
+		});
+		genAiClients.set(key, client);
 	}
-	return genAiClient;
+	return client;
 }
 
 /**
@@ -105,7 +116,7 @@ export async function closeGcpClients(): Promise<void> {
 	storageClient = undefined;
 
 	// GoogleGenAI client does not have a close method — just reset
-	genAiClient = undefined;
+	genAiClients.clear();
 
 	await Promise.all(tasks);
 }
