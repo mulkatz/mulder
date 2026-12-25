@@ -58,10 +58,15 @@ function resolveEnvReference(value: string): string {
 	return (name && process.env[name]) || value;
 }
 
-function resolveApiSecrets(config: MulderConfig): MulderConfig {
+function resolveEnvReferences(config: MulderConfig): MulderConfig {
 	const { auth } = config.api;
+	const { gcp } = config;
 	return {
 		...config,
+		gcp: gcp && {
+			...gcp,
+			document_ai: { ...gcp.document_ai, processor_id: resolveEnvReference(gcp.document_ai.processor_id) },
+		},
 		api: {
 			...config.api,
 			auth: {
@@ -138,8 +143,8 @@ export function loadConfig(path?: string): Readonly<MulderConfig> {
 		throw err;
 	}
 
-	// 5. Resolve API secrets from the environment and deep freeze the result
-	return deepFreeze(resolveApiSecrets(config));
+	// 5. Resolve environment references and deep freeze the result
+	return deepFreeze(resolveEnvReferences(config));
 }
 
 function resolveConfigPath(path?: string): string {
