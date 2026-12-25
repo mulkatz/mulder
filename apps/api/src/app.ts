@@ -15,6 +15,7 @@ import { registerDiscoveryRoutes } from './routes/discovery.js';
 import { registerDocumentRoutes } from './routes/documents.js';
 import { registerEntityRoutes } from './routes/entities.js';
 import { registerEvidenceRoutes } from './routes/evidence.js';
+import { registerExportRoutes } from './routes/exports.js';
 import { registerHealthRoute } from './routes/health.js';
 import { registerJobRoutes } from './routes/jobs.js';
 import { registerPipelineRoutes } from './routes/pipeline.js';
@@ -94,6 +95,7 @@ export function createApp(options: AppOptions = {}): OpenAPIHono {
 	registerCollectionRoutes(app);
 	registerTaxonomyRoutes(app);
 	registerDiscoveryRoutes(app);
+	registerExportRoutes(app);
 
 	app.doc('/api/openapi.json', {
 		openapi: '3.0.0',

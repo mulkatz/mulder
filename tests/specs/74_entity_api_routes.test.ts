@@ -597,6 +597,37 @@ describe('Spec 74 — Entity API Routes', () => {
 		});
 	});
 
+	it('operators download exports, and an export never exceeds the sensitivity ceiling', async () => {
+		const get = (path: string, headers: Record<string, string>) =>
+			app.request(`http://localhost/api/exports/${path}`, { headers });
+		const operator = authorizedHeaders('203.0.113.75');
+
+		expect((await get('graph', { Cookie: seedSession('member') })).status).toBe(403);
+		expect((await get('stories?format=graphml', operator)).status).toBe(400);
+		for (const [path, type, text] of [
+			['graph?format=graphml', 'application/xml', '<graphml'],
+			['stories?format=csv', 'text/csv', 'id,'],
+			['evidence?format=markdown', 'text/markdown', '#'],
+		]) {
+			const response = await get(path, operator);
+			expect(response.status, path).toBe(200);
+			expect(response.headers.get('content-type')).toContain(type);
+			expect(await response.text()).toContain(text);
+		}
+
+		const hidden = fixtures.listLocationId;
+		db.runSql(
+			`UPDATE entities SET sensitivity_level = 'confidential', sensitivity_metadata = jsonb_set(sensitivity_metadata, '{level}', '"confidential"') WHERE id = ${sqlString(hidden)};`,
+		);
+		const core = await import(pathToFileURL(resolve(CORE_DIR, 'dist/index.js')).href);
+		const pool = core.getQueryPool(core.loadConfig(EXAMPLE_CONFIG).gcp.cloud_sql);
+		const render = async (maxSensitivityLevel?: string) =>
+			(await core.exportGraph(pool, { format: 'json', corroborationThreshold: 1, maxSensitivityLevel })).output;
+		expect(await render()).toContain(hidden);
+		// Neither the entity nor a visible edge pointing at it may give it away.
+		expect(await render('internal')).not.toContain(hidden);
+	});
+
 	it('QA-06: POST /api/entities/merge performs the shipped merge workflow synchronously', async () => {
 		if (!pgAvailable) {
 			return;

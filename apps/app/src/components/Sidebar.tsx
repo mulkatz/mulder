@@ -2,6 +2,7 @@ import {
 	AlertTriangle,
 	BarChart3,
 	BookOpen,
+	Download,
 	FileText,
 	Gauge,
 	Home,
@@ -78,6 +79,7 @@ const navGroups: { labelKey: string; items: NavItem[] }[] = [
 		items: [
 			{ to: '/entities', labelKey: 'navigation.entities', icon: Shapes },
 			{ to: '/taxonomy', labelKey: 'navigation.taxonomy', icon: BookOpen },
+			{ to: '/exports', labelKey: 'navigation.exports', icon: Download, operatorOnly: true },
 		],
 	},
 	{
