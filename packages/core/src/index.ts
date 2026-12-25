@@ -464,6 +464,7 @@ export {
 	findEntityGroundingByEntityId,
 	findEvidenceChainsByThesis,
 	findExternalCorrelation,
+	findGraphOverview,
 	findIntakeEnrichmentSuggestionById,
 	findJobById,
 	findJobs,

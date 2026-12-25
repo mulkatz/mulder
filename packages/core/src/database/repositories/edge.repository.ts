@@ -29,7 +29,7 @@ type Queryable = pg.Pool | pg.PoolClient;
 const logger = createLogger();
 const repoLogger = createChildLogger(logger, { module: 'edge-repository' });
 
-function edgeActiveSourceClause(edgeAlias: string, sensitivityParam?: number): string {
+export function edgeActiveSourceClause(edgeAlias: string, sensitivityParam?: number): string {
 	const sourceSensitivityClause = sensitivityParam ? `AND edge_src.sensitivity_level = ANY($${sensitivityParam})` : '';
 	const storySensitivityClause = sensitivityParam
 		? `

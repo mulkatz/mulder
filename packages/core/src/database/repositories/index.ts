@@ -267,6 +267,8 @@ export {
 	findAllEvidenceChains,
 	findEvidenceChainsByThesis,
 } from './evidence-chain.repository.js';
+export type { GraphOverview, GraphOverviewEdge, GraphOverviewNode } from './graph-overview.repository.js';
+export { findGraphOverview } from './graph-overview.repository.js';
 export type { GraphTraversalResult } from './graph-traversal.repository.js';
 export { traverseGraph } from './graph-traversal.repository.js';
 export {

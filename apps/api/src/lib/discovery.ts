@@ -13,11 +13,13 @@ import {
 	listTaxonomyMappings,
 	listTemporalAnomalyClusters,
 	MulderError,
+	type SensitivityLevel,
 	type SimilarityResult,
 	type SpatiotemporalHotspotCluster,
 	type TaxonomyMapping,
 	type TemporalAnomalyCluster,
 } from '@mulder/core';
+import type pg from 'pg';
 import type { AuthPrincipal } from '../middleware/auth.js';
 import type {
 	ClassificationMappingListResponse,
@@ -31,6 +33,7 @@ import type {
 } from '../routes/discovery.schemas.js';
 import { resolveApiDataContext, resolveReadMaxSensitivity } from './api-runtime.js';
 import { objectToJsonRecord } from './json-record.js';
+import { loadEntityNames } from './reference-labels.js';
 
 interface DiscoveryRouteOptions {
 	authPrincipal?: AuthPrincipal;
@@ -110,7 +113,30 @@ function taxonomyMappingToResponse(mapping: TaxonomyMapping) {
 	};
 }
 
-function anomalyToResponse(cluster: TemporalAnomalyCluster) {
+const CONTRIBUTING_ENTITY_LIMIT = 8;
+
+interface EntityLead {
+	contributingEntityIds: string[];
+}
+
+function loadLeadEntityNames(pool: pg.Pool, leads: EntityLead[], maxSensitivityLevel: SensitivityLevel | undefined) {
+	return loadEntityNames(
+		pool,
+		leads.flatMap((lead) => lead.contributingEntityIds),
+		maxSensitivityLevel,
+	);
+}
+
+function contributingEntities(lead: EntityLead, names: Map<string, string>) {
+	return lead.contributingEntityIds
+		.flatMap((id) => {
+			const name = names.get(id);
+			return name ? [{ id, name }] : [];
+		})
+		.slice(0, CONTRIBUTING_ENTITY_LIMIT);
+}
+
+function anomalyToResponse(cluster: TemporalAnomalyCluster, names: Map<string, string>) {
 	return {
 		id: cluster.id,
 		region_key: cluster.regionKey,
@@ -128,6 +154,7 @@ function anomalyToResponse(cluster: TemporalAnomalyCluster) {
 		peak_date: cluster.peakDate.toISOString(),
 		dominant_category_ref: categoryRefToResponse(cluster.dominantCategoryRef),
 		contributing_entity_ids: cluster.contributingEntityIds,
+		contributing_entities: contributingEntities(cluster, names),
 		known_pattern_match: cluster.knownPatternMatch,
 		bias_warning: cluster.biasWarning,
 		signal_strength: cluster.signalStrength,
@@ -140,7 +167,7 @@ function anomalyToResponse(cluster: TemporalAnomalyCluster) {
 	};
 }
 
-function hotspotToResponse(cluster: SpatiotemporalHotspotCluster) {
+function hotspotToResponse(cluster: SpatiotemporalHotspotCluster, names: Map<string, string>) {
 	return {
 		id: cluster.id,
 		region_key: cluster.regionKey,
@@ -156,6 +183,7 @@ function hotspotToResponse(cluster: SpatiotemporalHotspotCluster) {
 		recurrence_pattern: cluster.recurrencePattern,
 		related_cluster_ids: cluster.relatedClusterIds,
 		contributing_entity_ids: cluster.contributingEntityIds,
+		contributing_entities: contributingEntities(cluster, names),
 		dominant_category_ref: categoryRefToResponse(cluster.dominantCategoryRef),
 		bias_warning: cluster.biasWarning,
 		signal_strength: cluster.signalStrength,
@@ -168,7 +196,7 @@ function hotspotToResponse(cluster: SpatiotemporalHotspotCluster) {
 	};
 }
 
-function externalCorrelationToResponse(correlation: ExternalCorrelation) {
+function externalCorrelationToResponse(correlation: ExternalCorrelation, names: Map<string, string>) {
 	return {
 		id: correlation.id,
 		internal_series_key: correlation.internalSeriesKey,
@@ -182,6 +210,7 @@ function externalCorrelationToResponse(correlation: ExternalCorrelation) {
 		time_end: correlation.timeEnd.toISOString(),
 		data_point_count: correlation.dataPointCount,
 		contributing_entity_ids: correlation.contributingEntityIds,
+		contributing_entities: contributingEntities(correlation, names),
 		interpretation_caveat: correlation.interpretationCaveat,
 		signal_strength: correlation.signalStrength,
 		caveats: correlation.caveats,
@@ -285,10 +314,11 @@ export async function listTemporalPatternLeads(
 		listTemporalAnomalyClusters(pool, { ...common, limit: query.limit, offset: query.offset }),
 		listSpatiotemporalHotspotClusters(pool, { ...common, limit: query.limit, offset: query.offset }),
 	]);
+	const names = await loadLeadEntityNames(pool, [...anomalies, ...hotspots], maxSensitivityLevel);
 	return {
 		data: {
-			anomalies: anomalies.map(anomalyToResponse),
-			hotspots: hotspots.map(hotspotToResponse),
+			anomalies: anomalies.map((item) => anomalyToResponse(item, names)),
+			hotspots: hotspots.map((item) => hotspotToResponse(item, names)),
 		},
 		meta: {
 			count: anomalyCount + hotspotCount,
@@ -324,8 +354,9 @@ export async function listExternalCorrelationLeads(
 			offset: query.offset,
 		}),
 	]);
+	const names = await loadLeadEntityNames(pool, correlations, maxSensitivityLevel);
 	return {
-		data: correlations.map(externalCorrelationToResponse),
+		data: correlations.map((item) => externalCorrelationToResponse(item, names)),
 		meta: {
 			count,
 			limit: query.limit,
