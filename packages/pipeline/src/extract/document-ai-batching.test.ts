@@ -174,3 +174,15 @@ describe('Document AI extraction batching helpers', () => {
 		expect(pages[1]?.blocks?.[0]?.type).toBe('native_text_backfill');
 	});
 });
+
+	it('does not backfill the noise of an old OCR layer', () => {
+		const pages = [{ pageNumber: 1, text: 'SKETCH', confidence: 0.8, blocks: [] }];
+
+		const replaced = backfillSparseDocumentAiPagesFromNative({
+			pages,
+			nativePageTexts: ['~ rc: ·H~ i: , ·- r+- '.repeat(60)],
+		});
+
+		expect(replaced).toBe(0);
+		expect(pages[0]?.text).toBe('SKETCH');
+	});

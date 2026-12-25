@@ -43,6 +43,7 @@ import {
 	getStepConfigHash,
 	renderPrompt,
 	resetPipelineStep,
+	isLegibleText,
 	updateSource,
 	updateSourceStatus,
 	upsertSourceStep,
@@ -160,7 +161,7 @@ export function backfillSparseDocumentAiPagesFromNative(input: {
 	for (const page of input.pages) {
 		const nativeText = input.nativePageTexts[page.pageNumber - 1]?.trim() ?? '';
 		const nativeLength = normalizedTextLength(nativeText);
-		if (nativeLength < minNativeChars) continue;
+		if (nativeLength < minNativeChars || !isLegibleText(nativeText)) continue;
 
 		const documentAiLength = normalizedTextLength(page.text);
 		const sparseByAbsoluteSize = documentAiLength <= maxDocumentAiChars;
